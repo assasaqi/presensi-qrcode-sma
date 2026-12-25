@@ -1,18 +1,19 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Check, ImageSquare, PencilSimple, Plus, Trash, UploadSimple } from '@phosphor-icons/react';
+import { CheckCircle, ImageSquare, MapPin, PencilSimple, Plus, Prohibit, ShieldCheck, Trash, UploadSimple } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
-import { AcademicYear, AttendanceRule, Holiday, Role, SharedPageProps, Teacher, User } from '../types/attendance';
+import { RowActionMenu } from '../components/RowActionMenu';
+import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
+import { requestCurrentPosition } from '../services/geolocation';
+import { AcademicYear, AttendanceRule, Role, SharedPageProps, Teacher, User } from '../types/attendance';
 
-type SettingsTab = 'school' | 'operational' | 'users' | 'holidays';
-type LegacySettingsTab = 'academic-years' | 'rules';
+type SettingsTab = 'school' | 'operational' | 'users' | 'security';
+type LegacySettingsTab = 'academic-years' | 'rules' | 'holidays';
 
 interface SettingsProps extends SharedPageProps {
   initialTab: SettingsTab | LegacySettingsTab;
   academicYears: AcademicYear[];
   rules: AttendanceRule[];
-  holidays: Holiday[];
   users?: User[];
   teachers?: Teacher[];
 }
@@ -39,13 +40,13 @@ const TAB_ROUTES: Record<SettingsTab, string> = {
   school: '/settings/school',
   operational: '/settings/operational',
   users: '/settings/users',
-  holidays: '/holidays',
+  security: '/settings/security',
 };
 
 // Tahun Ajaran & Aturan Jam kini tergabung ke dalam tab Operasional.
 const normalizeTab = (raw: string | undefined): SettingsTab => {
   if (raw === 'academic-years' || raw === 'rules') return 'operational';
-  if (raw === 'school' || raw === 'operational' || raw === 'users' || raw === 'holidays') return raw;
+  if (raw === 'school' || raw === 'operational' || raw === 'users' || raw === 'security') return raw;
   return 'school';
 };
 
@@ -54,6 +55,7 @@ const ROLE_LABELS: Record<Role, string> = {
   piket: 'Petugas Piket',
   wali_kelas: 'Wali Kelas',
   guru: 'Guru',
+  kepala_madrasah: 'Kepala Madrasah',
 };
 
 const isTeacherRole = (role: Role): boolean => role === 'guru' || role === 'wali_kelas';
@@ -63,17 +65,19 @@ const teacherPegId = (teacher: Teacher): string => (teacher.nip || teacher.nuptk
 
 export default function SettingsPage() {
   const { props } = usePage<SettingsProps>();
-  const { auth, schoolSetting, initialTab, academicYears, rules, holidays, users = [], teachers = [] } = props;
+  const { navigate, mutate } = useAppNavigation();
+  const { auth, schoolSetting, initialTab, academicYears, rules, users = [], teachers = [] } = props;
 
   const [tab, setTab] = useState<SettingsTab>(() => normalizeTab(initialTab || 'school'));
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<AttendanceRule | null>(null);
-  const [holidayModalOpen, setHolidayModalOpen] = useState(false);
   const [yearModalOpen, setYearModalOpen] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const ruleSavedRef = useRef(false);
 
@@ -83,7 +87,7 @@ export default function SettingsPage() {
 
   const switchTab = (next: SettingsTab) => {
     setTab(next);
-    router.get(TAB_ROUTES[next], {}, { preserveState: true, preserveScroll: true, replace: true });
+    void navigate(TAB_ROUTES[next], { replace: true });
   };
 
   const profileForm = useForm({
@@ -111,12 +115,64 @@ export default function SettingsPage() {
     check_out_start_time: '13:30',
   });
 
-  const holidayForm = useForm({
-    date: '',
-    name: '',
-    description: '',
-    is_national: true,
+  const locationForm = useForm({
+    section: 'location',
+    picket_location_enabled: Boolean(schoolSetting?.picketLocationEnabled),
+    location_latitude:
+      schoolSetting?.locationLatitude !== null && schoolSetting?.locationLatitude !== undefined
+        ? String(schoolSetting.locationLatitude)
+        : '',
+    location_longitude:
+      schoolSetting?.locationLongitude !== null && schoolSetting?.locationLongitude !== undefined
+        ? String(schoolSetting.locationLongitude)
+        : '',
+    location_radius_meters: String(schoolSetting?.locationRadiusMeters ?? 100),
   });
+
+  const recaptchaForm = useForm({
+    section: 'recaptcha',
+    recaptcha_enabled: Boolean(schoolSetting?.recaptchaEnabled),
+    recaptcha_site_key: schoolSetting?.recaptchaSiteKey ?? '',
+    recaptcha_secret_key: '',
+  });
+
+  useEffect(() => {
+    if (!schoolSetting) return;
+    profileForm.setData({
+      section: 'profile',
+      name: schoolSetting.name ?? '',
+      npsn: schoolSetting.npsn ?? '',
+      address: schoolSetting.address ?? '',
+      principal_name: schoolSetting.principalName ?? '',
+      principal_nip: schoolSetting.principalNip ?? '',
+    });
+    operationalForm.setData({
+      section: 'operational',
+      timezone: schoolSetting.timezone ?? 'Asia/Jakarta',
+      operational_days: schoolSetting.operationalDays ?? [1, 2, 3, 4, 5],
+      scan_cooldown_minutes: schoolSetting.scanCooldownMinutes ?? 5,
+    });
+    locationForm.setData({
+      section: 'location',
+      picket_location_enabled: Boolean(schoolSetting.picketLocationEnabled),
+      location_latitude:
+        schoolSetting.locationLatitude !== null && schoolSetting.locationLatitude !== undefined
+          ? String(schoolSetting.locationLatitude)
+          : '',
+      location_longitude:
+        schoolSetting.locationLongitude !== null && schoolSetting.locationLongitude !== undefined
+          ? String(schoolSetting.locationLongitude)
+          : '',
+      location_radius_meters: String(schoolSetting.locationRadiusMeters ?? 100),
+    });
+    recaptchaForm.setData((prev) => ({
+      ...prev,
+      section: 'recaptcha',
+      recaptcha_enabled: Boolean(schoolSetting.recaptchaEnabled),
+      recaptcha_site_key: schoolSetting.recaptchaSiteKey ?? '',
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schoolSetting]);
 
   const yearForm = useForm({
     name: '2026/2027',
@@ -158,12 +214,12 @@ export default function SettingsPage() {
     const file = input.files?.[0];
     if (!file) return;
     setUploadingLogo(true);
-    router.post(
+    void mutate(
+      'POST',
       '/settings/school/logo',
       { logo: file },
       {
         forceFormData: true,
-        preserveScroll: true,
         onFinish: () => {
           setUploadingLogo(false);
           input.value = '';
@@ -315,14 +371,33 @@ export default function SettingsPage() {
     });
   };
 
-  const submitHoliday = (e: FormEvent) => {
+  const submitLocation = (e: FormEvent) => {
     e.preventDefault();
-    holidayForm.post('/holidays', {
+    locationForm.put('/settings/school', { preserveScroll: true });
+  };
+
+  const handleCaptureGps = async () => {
+    setGpsLoading(true);
+    setGpsError(null);
+    try {
+      const coords = await requestCurrentPosition();
+      locationForm.setData({
+        ...locationForm.data,
+        location_latitude: String(coords.latitude),
+        location_longitude: String(coords.longitude),
+      });
+    } catch (err) {
+      setGpsError(err instanceof Error ? err.message : 'Gagal membaca GPS.');
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const submitRecaptcha = (e: FormEvent) => {
+    e.preventDefault();
+    recaptchaForm.put('/settings/school', {
       preserveScroll: true,
-      onSuccess: () => {
-        holidayForm.reset('date', 'name', 'description');
-        setHolidayModalOpen(false);
-      },
+      onSuccess: () => recaptchaForm.setData('recaptcha_secret_key', ''),
     });
   };
 
@@ -392,10 +467,10 @@ export default function SettingsPage() {
             type="button"
             role="tab"
             className="tab-btn"
-            aria-selected={tab === 'holidays'}
-            onClick={() => switchTab('holidays')}
+            aria-selected={tab === 'security'}
+            onClick={() => switchTab('security')}
           >
-            Hari Libur
+            Keamanan &amp; Lokasi
           </button>
         </div>
 
@@ -450,7 +525,7 @@ export default function SettingsPage() {
                         message: 'Logo sekolah akan dihapus dari kop surat PDF. Anda dapat mengunggah ulang kapan saja.',
                         confirmLabel: 'Hapus Logo',
                         danger: true,
-                        onConfirm: () => router.delete('/settings/school/logo', { preserveScroll: true }),
+                        onConfirm: () => void mutate('DELETE', '/settings/school/logo'),
                       })
                     }
                   >
@@ -576,21 +651,25 @@ export default function SettingsPage() {
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           {!y.isActive ? (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-tonal"
-                              onClick={() =>
-                                setConfirmState({
-                                  title: 'Aktifkan Tahun Ajaran',
-                                  message: `Ubah periode aktif menjadi ${y.name} (${y.semester === 'genap' ? 'Genap' : 'Ganjil'})? Rombel aktif dan cakupan Wali Kelas akan mengikuti periode ini.`,
-                                  confirmLabel: 'Aktifkan Periode',
-                                  onConfirm: () => router.post(`/academic-years/${y.id}/activate`, {}, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <Check size={14} className="icon-green" aria-hidden="true" />
-                              <span>Aktifkan</span>
-                            </button>
+                            <RowActionMenu
+                              ariaLabel={`Aksi tahun ajaran ${y.name}`}
+                              actions={[
+                                {
+                                  key: 'activate',
+                                  label: 'Aktifkan',
+                                  title: `Aktifkan ${y.name} (${y.semester === 'genap' ? 'Genap' : 'Ganjil'})`,
+                                  iconOnly: true,
+                                  icon: <CheckCircle size={14} aria-hidden="true" />,
+                                  onClick: () =>
+                                    setConfirmState({
+                                      title: 'Aktifkan Tahun Ajaran',
+                                      message: `Ubah periode aktif menjadi ${y.name} (${y.semester === 'genap' ? 'Genap' : 'Ganjil'})? Rombel aktif dan cakupan Wali Kelas akan mengikuti periode ini.`,
+                                      confirmLabel: 'Aktifkan Periode',
+                                      onConfirm: () => void mutate('POST', `/academic-years/${y.id}/activate`, {}),
+                                    }),
+                                },
+                              ]}
+                            />
                           ) : (
                             <span className="cell-sub">Sedang aktif</span>
                           )}
@@ -648,28 +727,33 @@ export default function SettingsPage() {
                           <td className="num">{r.checkInCutoffTime}</td>
                           <td className="num">{r.checkOutStartTime}</td>
                           <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <div className="row-actions">
-                              <button type="button" className="btn btn-sm" onClick={() => openRuleEdit(r)}>
-                                <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                                <span>Edit</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-danger"
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: 'Hapus Aturan Jam',
-                                    message: `Yakin ingin menghapus aturan jam ${r.targetType === 'teacher' ? 'Guru' : 'Siswa'} (${dayLabel})?`,
-                                    confirmLabel: 'Hapus Aturan',
-                                    danger: true,
-                                    onConfirm: () => router.delete(`/attendance-rules/${r.id}`, { preserveScroll: true }),
-                                  })
-                                }
-                              >
-                                <Trash size={14} aria-hidden="true" />
-                                <span>Hapus</span>
-                              </button>
-                            </div>
+                            <RowActionMenu
+                              ariaLabel={`Aksi aturan jam ${r.targetType === 'teacher' ? 'Guru' : 'Siswa'} ${dayLabel}`}
+                              actions={[
+                                {
+                                  key: 'edit',
+                                  label: 'Edit',
+                                  iconOnly: true,
+                                  icon: <PencilSimple size={14} aria-hidden="true" />,
+                                  onClick: () => openRuleEdit(r),
+                                },
+                                {
+                                  key: 'delete',
+                                  label: 'Hapus',
+                                  iconOnly: true,
+                                  tone: 'danger',
+                                  icon: <Trash size={14} aria-hidden="true" />,
+                                  onClick: () =>
+                                    setConfirmState({
+                                      title: 'Hapus Aturan Jam',
+                                      message: `Yakin ingin menghapus aturan jam ${r.targetType === 'teacher' ? 'Guru' : 'Siswa'} (${dayLabel})?`,
+                                      confirmLabel: 'Hapus Aturan',
+                                      danger: true,
+                                      onConfirm: () => void mutate('DELETE', `/attendance-rules/${r.id}`),
+                                    }),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -734,31 +818,42 @@ export default function SettingsPage() {
                           </span>
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <div className="row-actions">
-                            <button type="button" className="btn btn-sm" onClick={() => openUserEdit(u)}>
-                              <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                              <span>Edit</span>
-                            </button>
-                            {!isSelf && (
-                              <button
-                                type="button"
-                                className={u.isActive ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: u.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun',
-                                    message: u.isActive
-                                      ? `Nonaktifkan akun ${u.name}? Pengguna ini tidak dapat masuk ke sistem sampai diaktifkan kembali.`
-                                      : `Aktifkan kembali akun ${u.name}?`,
-                                    confirmLabel: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                    danger: u.isActive,
-                                    onConfirm: () => router.post(`/users/${u.id}/toggle-active`, {}, { preserveScroll: true }),
-                                  })
-                                }
-                              >
-                                <span>{u.isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                              </button>
-                            )}
-                          </div>
+                          <RowActionMenu
+                            ariaLabel={`Aksi akun ${u.name}`}
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                iconOnly: true,
+                                icon: <PencilSimple size={14} aria-hidden="true" />,
+                                onClick: () => openUserEdit(u),
+                              },
+                              ...(!isSelf
+                                ? [
+                                    {
+                                      key: 'toggle',
+                                      label: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                      iconOnly: true,
+                                      icon: u.isActive ? (
+                                        <Prohibit size={14} aria-hidden="true" />
+                                      ) : (
+                                        <CheckCircle size={14} aria-hidden="true" />
+                                      ),
+                                      onClick: () =>
+                                        setConfirmState({
+                                          title: u.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun',
+                                          message: u.isActive
+                                            ? `Nonaktifkan akun ${u.name}? Pengguna ini tidak dapat masuk ke sistem sampai diaktifkan kembali.`
+                                            : `Aktifkan kembali akun ${u.name}?`,
+                                          confirmLabel: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                          danger: u.isActive,
+                                          onConfirm: () => void mutate('POST', `/users/${u.id}/toggle-active`, {}),
+                                        }),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
@@ -769,75 +864,158 @@ export default function SettingsPage() {
           </section>
         )}
 
-        {tab === 'holidays' && (
-          <section className="panel-table" aria-label="Daftar Hari Libur">
-            <div className="panel-table-head">
-              <div>
-                <h2 className="panel-table-title">Daftar Hari Libur</h2>
-                <div className="panel-table-meta">Pemindaian QR dan Alpa otomatis dilewati pada tanggal ini</div>
+        {tab === 'security' && (
+          <div className="settings-ops-stack">
+            <form onSubmit={submitLocation} className="panel" aria-label="Lokasi Presensi Petugas Piket">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                <MapPin size={20} className="icon-teal" aria-hidden="true" />
+                <h2 className="panel-title panel-title-tight">Lokasi Presensi Petugas Piket (Geofencing)</h2>
               </div>
-              <button type="button" className="btn btn-primary" onClick={() => setHolidayModalOpen(true)}>
-                <md-ripple />
-                <Plus size={18} aria-hidden="true" />
-                <span>Tambah Hari Libur</span>
-              </button>
-            </div>
-            <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel daftar hari libur">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col">Tanggal</th>
-                    <th scope="col">Nama Hari Libur</th>
-                    <th scope="col">Jenis</th>
-                    <th scope="col">Keterangan</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {holidays.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: '1.5rem' }}>
-                        Belum ada hari libur terdaftar.
-                      </td>
-                    </tr>
-                  ) : (
-                    holidays.map((h, idx) => (
-                      <tr key={h.id}>
-                        <td className="num">{idx + 1}</td>
-                        <td className="num">{h.date}</td>
-                        <td style={{ fontWeight: 600 }}>{h.name}</td>
-                        <td>
-                          <span className="status-tag" data-tone={h.isNational ? 'info' : 'neutral'}>
-                            {h.isNational ? 'Nasional' : 'Sekolah'}
-                          </span>
-                        </td>
-                        <td className="cell-sub">{h.description || '-'}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() =>
-                              setConfirmState({
-                                title: 'Hapus Hari Libur',
-                                message: `Yakin ingin menghapus hari libur "${h.name}" (${h.date})?`,
-                                confirmLabel: 'Hapus',
-                                danger: true,
-                                onConfirm: () => router.delete(`/holidays/${h.id}`, { preserveScroll: true }),
-                              })
-                            }
-                          >
-                            <Trash size={14} aria-hidden="true" />
-                            <span>Hapus</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+              <div className="cell-sub" style={{ marginBottom: '1rem' }}>
+                Jika diaktifkan, Petugas Piket hanya dapat memindai QR ketika berada di dalam radius koordinat madrasah.
+              </div>
+
+              <div className="form-stack">
+                <label className="checkbox-pill" style={{ justifySelf: 'start' }}>
+                  <input
+                    type="checkbox"
+                    checked={locationForm.data.picket_location_enabled}
+                    onChange={(e) => locationForm.setData('picket_location_enabled', e.target.checked)}
+                  />
+                  <span>Wajibkan validasi GPS untuk Petugas Piket</span>
+                </label>
+
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="loc-lat">Garis Lintang (Latitude)</label>
+                    <input
+                      id="loc-lat"
+                      type="text"
+                      className="control-input num"
+                      placeholder="-6.2000000"
+                      value={locationForm.data.location_latitude}
+                      onChange={(e) => locationForm.setData('location_latitude', e.target.value)}
+                    />
+                    {locationForm.errors.location_latitude && (
+                      <span className="error-msg">{locationForm.errors.location_latitude}</span>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="loc-lng">Garis Bujur (Longitude)</label>
+                    <input
+                      id="loc-lng"
+                      type="text"
+                      className="control-input num"
+                      placeholder="106.8166667"
+                      value={locationForm.data.location_longitude}
+                      onChange={(e) => locationForm.setData('location_longitude', e.target.value)}
+                    />
+                    {locationForm.errors.location_longitude && (
+                      <span className="error-msg">{locationForm.errors.location_longitude}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="loc-radius">Radius Toleransi (meter)</label>
+                    <input
+                      id="loc-radius"
+                      type="number"
+                      min={10}
+                      max={5000}
+                      className="control-input num"
+                      value={locationForm.data.location_radius_meters}
+                      onChange={(e) => locationForm.setData('location_radius_meters', e.target.value)}
+                    />
+                    {locationForm.errors.location_radius_meters && (
+                      <span className="error-msg">{locationForm.errors.location_radius_meters}</span>
+                    )}
+                  </div>
+                  <div className="field" style={{ alignSelf: 'end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-tonal"
+                      disabled={gpsLoading}
+                      onClick={() => void handleCaptureGps()}
+                    >
+                      <MapPin size={16} className="icon-teal" aria-hidden="true" />
+                      <span>{gpsLoading ? 'Membaca GPS...' : 'Ambil Koordinat Saat Ini'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {gpsError && <span className="error-msg">{gpsError}</span>}
+
+                <div className="form-actions">
+                  <button type="submit" className="btn btn-primary" disabled={locationForm.processing}>
+                    <span>{locationForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan Lokasi'}</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <form onSubmit={submitRecaptcha} className="panel" aria-label="Pengaturan Cloudflare Turnstile">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                <ShieldCheck size={20} className="icon-indigo" aria-hidden="true" />
+                <h2 className="panel-title panel-title-tight">Cloudflare Turnstile (Halaman Masuk)</h2>
+              </div>
+              <div className="cell-sub" style={{ marginBottom: '1rem' }}>
+                Melindungi halaman masuk dari percobaan brute-force dan bot otomatis tanpa teka-teki gambar.
+              </div>
+
+              <div className="form-stack">
+                <label className="checkbox-pill" style={{ justifySelf: 'start' }}>
+                  <input
+                    type="checkbox"
+                    checked={recaptchaForm.data.recaptcha_enabled}
+                    onChange={(e) => recaptchaForm.setData('recaptcha_enabled', e.target.checked)}
+                  />
+                  <span>Aktifkan Cloudflare Turnstile saat login</span>
+                </label>
+
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="rc-site">Site Key Turnstile</label>
+                    <input
+                      id="rc-site"
+                      type="text"
+                      className="control-input mono"
+                      placeholder="0x4AAAAAAA..."
+                      value={recaptchaForm.data.recaptcha_site_key}
+                      onChange={(e) => recaptchaForm.setData('recaptcha_site_key', e.target.value)}
+                    />
+                    {recaptchaForm.errors.recaptcha_site_key && (
+                      <span className="error-msg">{recaptchaForm.errors.recaptcha_site_key}</span>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="rc-secret">
+                      Secret Key Turnstile {schoolSetting?.hasRecaptchaSecret ? '(tersimpan; isi untuk mengganti)' : ''}
+                    </label>
+                    <input
+                      id="rc-secret"
+                      type="password"
+                      className="control-input mono"
+                      placeholder={schoolSetting?.hasRecaptchaSecret ? '••••••••••••' : 'Masukkan Secret Key Turnstile'}
+                      value={recaptchaForm.data.recaptcha_secret_key}
+                      onChange={(e) => recaptchaForm.setData('recaptcha_secret_key', e.target.value)}
+                      autoComplete="off"
+                    />
+                    {recaptchaForm.errors.recaptcha_secret_key && (
+                      <span className="error-msg">{recaptchaForm.errors.recaptcha_secret_key}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-actions">
+                  <button type="submit" className="btn btn-primary" disabled={recaptchaForm.processing}>
+                    <span>{recaptchaForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan Turnstile'}</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
         )}
       </div>
 
@@ -861,6 +1039,7 @@ export default function SettingsPage() {
                 >
                   <option value="admin">Super Admin</option>
                   <option value="piket">Petugas Piket</option>
+                  <option value="kepala_madrasah">Kepala Madrasah</option>
                   <option value="wali_kelas">Wali Kelas</option>
                   <option value="guru">Guru</option>
                 </select>
@@ -1150,64 +1329,6 @@ export default function SettingsPage() {
                   ? 'Menyimpan...'
                   : 'Simpan Aturan'}
               </span>
-            </button>
-          </div>
-        </form>
-      </NativeDialog>
-
-      <NativeDialog open={holidayModalOpen} onClose={() => setHolidayModalOpen(false)} title="Tambah Hari Libur">
-        <form onSubmit={submitHoliday}>
-          <div className="form-stack">
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="hl-date">Tanggal</label>
-                <DatePickerInput
-                  id="hl-date"
-                  value={holidayForm.data.date}
-                  onChange={(nextDate) => holidayForm.setData('date', nextDate)}
-                />
-                {holidayForm.errors.date && <span className="error-msg">{holidayForm.errors.date}</span>}
-              </div>
-              <div className="field">
-                <label htmlFor="hl-type">Jenis Libur</label>
-                <select
-                  id="hl-type"
-                  className="control-input"
-                  value={holidayForm.data.is_national ? '1' : '0'}
-                  onChange={(e) => holidayForm.setData('is_national', e.target.value === '1')}
-                >
-                  <option value="1">Libur Nasional</option>
-                  <option value="0">Libur Sekolah</option>
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="hl-name">Nama Hari Libur</label>
-              <input
-                id="hl-name"
-                type="text"
-                className="control-input"
-                placeholder="Contoh: Libur Semester Ganjil"
-                value={holidayForm.data.name}
-                onChange={(e) => holidayForm.setData('name', e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="hl-desc">Keterangan</label>
-              <input
-                id="hl-desc"
-                type="text"
-                className="control-input"
-                value={holidayForm.data.description}
-                onChange={(e) => holidayForm.setData('description', e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setHolidayModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={holidayForm.processing}>
-              <span>{holidayForm.processing ? 'Menyimpan...' : 'Tambahkan'}</span>
             </button>
           </div>
         </form>

@@ -36,7 +36,14 @@ export async function renderGuru(ctx: Ctx, tab: 'daily' | 'schedule'): Promise<R
   const { start, end } = monthRange(selectedMonth);
 
   const [todayRes, monthAttendances, schedules] = await Promise.all([
-    ctx.db.from('attendances').select('*').eq('attendable_type', 'teacher').eq('attendable_id', teacher.id).eq('date', today).limit(1).maybeSingle(),
+    ctx.db
+      .from('attendances')
+      .select('*')
+      .eq('attendable_type', 'teacher')
+      .eq('attendable_id', teacher.id)
+      .eq('date', today)
+      .limit(1)
+      .maybeSingle(),
     selectAll<AttendanceRow>(() =>
       ctx.db
         .from('attendances')
@@ -63,5 +70,14 @@ export async function renderGuru(ctx: Ctx, tab: 'daily' | 'schedule'): Promise<R
     filters: { month: selectedMonth },
     todayAttendance: todayRes.data ? serializeAttendance(todayRes.data as AttendanceRow) : null,
     monthAttendances: monthAttendances.map(serializeAttendance),
+  };
+}
+
+export async function renderGuruCard(ctx: Ctx): Promise<Record<string, unknown>> {
+  const teacher = await resolveGuruTeacher(ctx);
+  const base = await baseProps(ctx);
+  return {
+    ...base,
+    teacher: serializeTeacher(teacher, true),
   };
 }

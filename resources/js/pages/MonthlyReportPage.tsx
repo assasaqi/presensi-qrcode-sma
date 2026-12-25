@@ -1,9 +1,9 @@
-import { Head, router, usePage } from '@inertiajs/react';
 import { Eye, FilePdf } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
+import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import { formatDisplayDate, formatDisplayMonth, getIsoWeekday } from '../services/date';
 import {
   AttendanceRecord,
@@ -97,6 +97,7 @@ function summarizeRecords(records: AttendanceRecord[]) {
 
 export default function MonthlyReportPage() {
   const { props } = usePage<MonthlyReportProps>();
+  const { navigate } = useAppNavigation();
   const {
     auth,
     schoolSetting,
@@ -145,14 +146,22 @@ export default function MonthlyReportPage() {
     if (nextTarget === 'student') {
       params.class_id = nextClassId;
     }
-    router.get('/reports/monthly', params, {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-    });
+    void navigate('/reports/monthly', { data: params, replace: true });
   };
 
-  const holidaySet = useMemo(() => new Map(holidays.map((h) => [h.date, h])), [holidays]);
+  const holidaySet = useMemo(() => {
+    const map = new Map<string, Holiday>();
+    for (const h of holidays) {
+      const start = h.date;
+      const end = h.endDate && h.endDate >= start ? h.endDate : start;
+      const startMs = Date.parse(`${start}T00:00:00Z`);
+      const endMs = Date.parse(`${end}T00:00:00Z`);
+      for (let ms = startMs; ms <= endMs; ms += 86_400_000) {
+        map.set(new Date(ms).toISOString().slice(0, 10), h);
+      }
+    }
+    return map;
+  }, [holidays]);
 
   const daysInMonth = useMemo(() => {
     const [y, m] = selectedMonth.split('-').map(Number);
@@ -423,9 +432,6 @@ export default function MonthlyReportPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Rekap Bulanan</h1>
-            <div className="cell-sub" style={{ marginTop: '0.25rem' }}>
-              Pilih {isTeacher ? 'guru' : 'siswa'} untuk melihat matriks atau pratinjau PDF rekap bulanan.
-            </div>
           </div>
         </div>
 
@@ -501,7 +507,7 @@ export default function MonthlyReportPage() {
             <div className="page-actions panel-table-actions no-print">
               <button
                 type="button"
-                className="btn btn-tonal btn-icon-only"
+                className="btn btn-tonal btn-sm"
                 disabled={!canPreview}
                 onClick={openMatrixPreview}
                 aria-label={
@@ -520,11 +526,12 @@ export default function MonthlyReportPage() {
                 }
               >
                 <md-ripple />
-                <Eye size={20} className="icon-blue" aria-hidden="true" />
+                <Eye size={16} className="icon-blue" aria-hidden="true" />
+                <span>Matriks</span>
               </button>
               <button
                 type="button"
-                className="btn btn-icon-only"
+                className="btn btn-sm"
                 disabled={!canPreview}
                 onClick={openPdfPreview}
                 aria-label={
@@ -543,7 +550,8 @@ export default function MonthlyReportPage() {
                 }
               >
                 <md-ripple />
-                <FilePdf size={20} className="icon-red" aria-hidden="true" />
+                <FilePdf size={16} className="icon-red" aria-hidden="true" />
+                <span>PDF</span>
               </button>
             </div>
           </div>

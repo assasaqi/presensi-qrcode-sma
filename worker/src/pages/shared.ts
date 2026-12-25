@@ -1,5 +1,6 @@
 import { activeAcademicYearRow, getSetting, type Ctx } from '../context';
 import { selectAll } from '../db';
+import { buildReleasePayload } from '../release';
 import { serializeAcademicYear, serializeClassroom, serializeSchoolSetting } from '../serialize';
 import type { AcademicYearRow, ClassRow, SchoolSettingRow, TeacherRow } from '../types';
 
@@ -19,13 +20,17 @@ export async function baseProps(ctx: Ctx): Promise<Record<string, unknown>> {
             name: u.name,
             username: u.username,
             role: u.role,
+            teacherId: u.teacher_id,
             isActive: u.is_active,
             homeroomClassIds: u.homeroomClassIds,
+            additionalTasks: u.additionalTasks,
+            isWakaKurikulum: u.isWakaKurikulum,
           }
         : null,
     },
     schoolSetting: serializeSchoolSetting(setting),
     activeAcademicYear: activeYear ? serializeAcademicYear(activeYear as AcademicYearRow) : null,
+    appRelease: buildReleasePayload(ctx.req, u),
     flash: { success: null, warning: null, error: null },
     errors: {} as Record<string, string>,
   };
@@ -41,7 +46,10 @@ export function mapClass(c: ClassWithTeacher, withTeacher = true) {
   return serializeClassroom(c, withTeacher ? embeddedTeacher(c) : null);
 }
 
-export async function loadClasses(ctx: Ctx, opts: { withTeacher?: boolean; activeYearOnly?: boolean; homeroomClassIds?: number[] } = {}): Promise<ClassWithTeacher[]> {
+export async function loadClasses(
+  ctx: Ctx,
+  opts: { withTeacher?: boolean; activeYearOnly?: boolean; homeroomClassIds?: number[] } = {},
+): Promise<ClassWithTeacher[]> {
   const withTeacher = opts.withTeacher !== false;
   const activeYear = opts.activeYearOnly ? await activeAcademicYearRow(ctx.db) : null;
   return selectAll<ClassWithTeacher>(() => {

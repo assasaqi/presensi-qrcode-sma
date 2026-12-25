@@ -1,19 +1,25 @@
-import { Head, router, usePage } from '@inertiajs/react';
 import {
   ArrowRight,
   ArrowsClockwise,
   ClockCounterClockwise,
+  FilePdf,
+  FileXls,
   ListMagnifyingGlass,
   MagnifyingGlass,
   PencilSimple,
   PlusCircle,
+  Printer,
+  UserMinus,
+  WarningCircle,
 } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
+import { RowActionMenu } from '../components/RowActionMenu';
 import { StatusTag } from '../components/StatusTag';
+import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import {
   MONTH_SHORT,
   formatDisplayDateLong,
@@ -23,6 +29,7 @@ import {
   AttendanceRecord,
   AttendableType,
   Classroom,
+  Holiday,
   SharedPageProps,
   Student,
   Teacher,
@@ -44,6 +51,10 @@ interface ReportsProps extends SharedPageProps {
   teachers: Teacher[];
   students: Student[];
   attendances: AttendanceRecord[];
+  selectedHoliday?: Holiday | null;
+  isOffDay?: boolean;
+  scheduledTeacherIds?: number[];
+  teacherScheduleCheckActive?: boolean;
   logs: AttendanceLog[];
 }
 
@@ -174,6 +185,7 @@ function getInitials(name: string): string {
 
 export default function ReportsPage() {
   const { props } = usePage<ReportsProps>();
+  const { navigate, mutate } = useAppNavigation();
   const {
     auth,
     schoolSetting,
@@ -184,11 +196,21 @@ export default function ReportsPage() {
     teachers,
     students,
     attendances,
+    selectedHoliday,
+    isOffDay = false,
+    scheduledTeacherIds = [],
+    teacherScheduleCheckActive = false,
     logs,
   } = props;
 
   const isAdmin = auth.user?.role === 'admin';
+  const isPiket = auth.user?.role === 'piket';
+  const isKepalaMadrasah = auth.user?.role === 'kepala_madrasah';
+  const canManageAttendance = isAdmin || isPiket;
+  const canViewLogs = isAdmin || isKepalaMadrasah;
   const isWali = auth.user?.role === 'wali_kelas';
+  const [alpaConfirmOpen, setAlpaConfirmOpen] = useState(false);
+  const [generatingAlpa, setGeneratingAlpa] = useState(false);
 
   const tab: ReportTab = activeReportTab === 'logs' ? 'logs' : 'daily';
   const [target, setTarget] = useState<AttendableType>(filters?.target ?? 'student');
@@ -216,6 +238,17 @@ export default function ReportsPage() {
 
   const effectiveTarget: AttendableType = isWali ? 'student' : target;
   const isTeacher = effectiveTarget === 'teacher';
+  const isDateNotToday = selectedDate !== today;
+  const isActionDisabled = isOffDay || isDateNotToday;
+  const actionDisabledReason = isOffDay
+    ? selectedHoliday
+      ? `Tidak tersedia pada hari libur (${selectedHoliday.name})`
+      : 'Tidak tersedia pada hari non-operasional'
+    : selectedDate < today
+      ? 'Tidak tersedia karena tanggal sudah lewat'
+      : isDateNotToday
+        ? 'Hanya tersedia pada hari masuk berjalan'
+        : undefined;
   const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
   const filteredLogs = useMemo(() => {
@@ -259,13 +292,9 @@ export default function ReportsPage() {
   const navigateReport = useCallback(
     (overrides: Partial<{ tab: ReportTab; date: string; target: AttendableType; classId: string }>) => {
       const nextTab = overrides.tab ?? tab;
-      router.get(TAB_ROUTES[nextTab], buildReportParams(overrides), {
-        preserveState: true,
-        preserveScroll: true,
-        replace: true,
-      });
+      void navigate(TAB_ROUTES[nextTab], { data: buildReportParams(overrides), replace: true });
     },
-    [tab, buildReportParams],
+    [tab, buildReportParams, navigate],
   );
 
   const syncUrlOnly = useCallback(
@@ -306,15 +335,58 @@ export default function ReportsPage() {
     return map;
   }, [attendances, selectedDate, effectiveTarget]);
 
+  const scheduledTeacherSet = useMemo(() => new Set(scheduledTeacherIds), [scheduledTeacherIds]);
+
   const dailySummary = useMemo(() => {
-    const counts = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0, belum: 0 };
+    const counts = {
+      hadir: 0,
+      terlambat: 0,
+      sakit: 0,
+      izin: 0,
+      dinas: 0,
+      alpa: 0,
+      belum: 0,
+      noSchedule: 0,
+      libur: 0,
+    };
     for (const entity of filteredEntities) {
       const rec = dailyMap.get(entity.id);
-      if (rec) counts[rec.status]++;
-      else counts.belum++;
+      if (rec) {
+        counts[rec.status]++;
+      } else if (isOffDay) {
+        counts.libur++;
+      } else if (isTeacher && teacherScheduleCheckActive && !scheduledTeacherSet.has(entity.id)) {
+        counts.noSchedule++;
+      } else {
+        counts.belum++;
+      }
     }
     return counts;
-  }, [filteredEntities, dailyMap]);
+  }, [filteredEntities, dailyMap, isOffDay, isTeacher, teacherScheduleCheckActive, scheduledTeacherSet]);
+
+  const exportQueryString = useMemo(() => {
+    const params = new URLSearchParams({
+      date: selectedDate,
+      target: effectiveTarget,
+    });
+    if (!isTeacher && selectedClassId) {
+      params.set('class_id', selectedClassId);
+    }
+    return params.toString();
+  }, [selectedDate, effectiveTarget, isTeacher, selectedClassId]);
+
+  const handleGenerateAlpa = () => {
+    setGeneratingAlpa(true);
+    void mutate(
+      'POST',
+      '/attendances/generate-absent',
+      { date: selectedDate },
+      {
+        onSuccess: () => setAlpaConfirmOpen(false),
+        onFinish: () => setGeneratingAlpa(false),
+      },
+    );
+  };
 
   const openCreateDialog = (entity: { id: number; name: string }) => {
     setAttendanceDialog({ mode: 'create', entityId: entity.id, entityName: entity.name });
@@ -367,17 +439,9 @@ export default function ReportsPage() {
     setSavingAttendance(true);
     setFormError(null);
 
-    const handleSuccess = (page: { props: unknown }) => {
-      const flash = (page.props as { flash?: { error?: string | null } }).flash;
-      if (flash?.error) {
-        setFormError(flash.error);
-        return;
-      }
-      setAttendanceDialog(null);
-    };
-
     if (attendanceDialog.mode === 'create') {
-      router.post(
+      void mutate(
+        'POST',
         '/attendances/manual',
         {
           date: selectedDate,
@@ -387,21 +451,18 @@ export default function ReportsPage() {
           notes: trimmed,
         },
         {
-          preserveScroll: true,
-          preserveState: true,
-          onSuccess: handleSuccess,
+          onSuccess: () => setAttendanceDialog(null),
           onError: (errors) => {
-            setFormError(errors.notes ?? errors.status ?? 'Gagal menyimpan data kehadiran.');
+            setFormError(errors.notes ?? errors.status ?? errors.date ?? 'Gagal menyimpan data kehadiran.');
           },
-          onFinish: () => {
-            setSavingAttendance(false);
-          },
+          onFinish: () => setSavingAttendance(false),
         },
       );
       return;
     }
 
-    router.put(
+    void mutate(
+      'PUT',
       `/attendances/${attendanceDialog.attendanceId}`,
       {
         status: formStatus,
@@ -411,9 +472,7 @@ export default function ReportsPage() {
         reason: 'Edit kehadiran dari laporan harian',
       },
       {
-        preserveScroll: true,
-        preserveState: true,
-        onSuccess: handleSuccess,
+        onSuccess: () => setAttendanceDialog(null),
         onError: (errors) => {
           setFormError(
             errors.notes ??
@@ -424,9 +483,7 @@ export default function ReportsPage() {
               'Gagal menyimpan perubahan kehadiran.',
           );
         },
-        onFinish: () => {
-          setSavingAttendance(false);
-        },
+        onFinish: () => setSavingAttendance(false),
       },
     );
   };
@@ -544,25 +601,88 @@ export default function ReportsPage() {
           </div>
         </div>
 
+        {tab === 'daily' && (isOffDay || (canManageAttendance && isDateNotToday)) && (
+          <div
+            className="feedback-card no-print"
+            data-tone={isOffDay ? 'warn' : 'info'}
+            role="status"
+            style={{ marginBottom: '0.75rem' }}
+          >
+            <WarningCircle size={20} weight="fill" aria-hidden="true" />
+            <span>
+              {isOffDay
+                ? `${
+                    selectedHoliday
+                      ? `Hari Libur: ${selectedHoliday.name}`
+                      : 'Tanggal ini bukan hari operasional sekolah'
+                  } — tombol aksi dinonaktifkan.`
+                : selectedDate < today
+                  ? `Tanggal ${formatDisplayDateLong(selectedDate)} sudah lewat — tombol aksi dinonaktifkan.`
+                  : `Tanggal ${formatDisplayDateLong(selectedDate)} belum masuk hari berjalan — tombol aksi dinonaktifkan.`}
+            </span>
+          </div>
+        )}
+
         {tab === 'daily' && (
           <section className="panel-table">
             <div className="panel-table-head">
               {reportFiltersNode}
+              <div className="page-actions panel-table-actions no-print">
+                <a
+                  href={`/reports/export?format=pdf&${exportQueryString}`}
+                  className="btn btn-sm"
+                  title="Unduh Laporan Harian PDF"
+                >
+                  <FilePdf size={16} className="icon-red" aria-hidden="true" />
+                  <span>PDF</span>
+                </a>
+                <a
+                  href={`/reports/export?format=xlsx&${exportQueryString}`}
+                  className="btn btn-sm"
+                  title="Unduh Laporan Harian Excel"
+                >
+                  <FileXls size={16} className="icon-green" aria-hidden="true" />
+                  <span>Excel</span>
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => window.print()}
+                  title="Cetak"
+                >
+                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                  <span>Cetak</span>
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-tonal"
+                    disabled={isActionDisabled}
+                    title={
+                      actionDisabledReason ?? 'Tandai personel tanpa catatan sebagai Alpa'
+                    }
+                    onClick={() => setAlpaConfirmOpen(true)}
+                  >
+                    <UserMinus size={16} className="icon-amber" aria-hidden="true" />
+                    <span>Generate Alpa</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel laporan harian">
               <table className="report-table report-table-daily">
                 <colgroup>
-                  <col style={{ width: isAdmin ? '4%' : '4.5%' }} />
-                  <col style={{ width: isTeacher ? (isAdmin ? '22%' : '24%') : (isAdmin ? '19%' : '20.5%') }} />
-                  {!isTeacher && <col style={{ width: isAdmin ? '10.5%' : '11%' }} />}
-                  {!isTeacher && <col style={{ width: isAdmin ? '5%' : '5.5%' }} />}
-                  <col style={{ width: isTeacher ? (isAdmin ? '19.5%' : '21.5%') : (isAdmin ? '10%' : '10.5%') }} />
-                  <col style={{ width: isAdmin ? '8.5%' : '9%' }} />
-                  <col style={{ width: isAdmin ? '8.5%' : '9%' }} />
-                  <col style={{ width: isAdmin ? '11.5%' : '12%' }} />
-                  <col style={{ width: isTeacher ? (isAdmin ? '17%' : '20%') : (isAdmin ? '14%' : '18%') }} />
-                  {isAdmin && <col style={{ width: '9%' }} />}
+                  <col style={{ width: canManageAttendance ? '4%' : '4.5%' }} />
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '22%' : '24%') : (canManageAttendance ? '19%' : '20.5%') }} />
+                  {!isTeacher && <col style={{ width: canManageAttendance ? '10.5%' : '11%' }} />}
+                  {!isTeacher && <col style={{ width: canManageAttendance ? '5%' : '5.5%' }} />}
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '19.5%' : '21.5%') : (canManageAttendance ? '10%' : '10.5%') }} />
+                  <col style={{ width: canManageAttendance ? '8.5%' : '9%' }} />
+                  <col style={{ width: canManageAttendance ? '8.5%' : '9%' }} />
+                  <col style={{ width: canManageAttendance ? '11.5%' : '12%' }} />
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '17%' : '20%') : (canManageAttendance ? '14%' : '18%') }} />
+                  {canManageAttendance && <col style={{ width: '9%' }} />}
                 </colgroup>
                 <thead>
                   <tr>
@@ -575,7 +695,7 @@ export default function ReportsPage() {
                     <th scope="col">Pulang</th>
                     <th scope="col">Status</th>
                     <th scope="col">Catatan</th>
-                    {isAdmin && (
+                    {canManageAttendance && (
                       <th scope="col" className="no-print" style={{ textAlign: 'right' }}>
                         Aksi
                       </th>
@@ -586,7 +706,7 @@ export default function ReportsPage() {
                   {filteredEntities.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={(isTeacher ? 7 : 9) + (isAdmin ? 1 : 0)}
+                        colSpan={(isTeacher ? 7 : 9) + (canManageAttendance ? 1 : 0)}
                         style={{ textAlign: 'center', padding: '1.5rem' }}
                       >
                         Belum ada data {isTeacher ? 'guru' : 'siswa'} yang cocok.
@@ -614,6 +734,10 @@ export default function ReportsPage() {
                           <td>
                             {rec ? (
                               <StatusTag status={rec.status} />
+                            ) : isOffDay ? (
+                              <span className="status-tag" data-tone="neutral">Libur</span>
+                            ) : isTeacher && teacherScheduleCheckActive && !scheduledTeacherSet.has(entity.id) ? (
+                              <span className="cell-sub">Tidak Ada Jadwal</span>
                             ) : (
                               <span className="cell-sub">Belum Absen</span>
                             )}
@@ -631,30 +755,34 @@ export default function ReportsPage() {
                               </span>
                             )}
                           </td>
-                          {isAdmin && (
+                          {canManageAttendance && (
                             <td className="no-print" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              {rec ? (
-                                <button
-                                  type="button"
-                                  className="report-note-action"
-                                  onClick={() => openEditDialog(entity, rec)}
-                                  aria-label={`Edit kehadiran ${entity.name}`}
-                                  title="Edit status & catatan kehadiran"
-                                >
-                                  <PencilSimple size={15} className="icon-amber" aria-hidden="true" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="report-status-input"
-                                  onClick={() => openCreateDialog(entity)}
-                                  aria-label={`Input kehadiran ${entity.name}`}
-                                  title="Input Sakit / Izin / Dinas / Alpa"
-                                >
-                                  <PlusCircle size={13} className="icon-green" aria-hidden="true" />
-                                  <span>Input</span>
-                                </button>
-                              )}
+                              <RowActionMenu
+                                ariaLabel={`Aksi kehadiran ${entity.name}`}
+                                disabled={isActionDisabled}
+                                title={actionDisabledReason}
+                                actions={[
+                                  rec
+                                    ? {
+                                        key: 'edit',
+                                        label: 'Edit Kehadiran',
+                                        title: 'Edit status & catatan kehadiran',
+                                        iconOnly: true,
+                                        disabled: isActionDisabled,
+                                        icon: <PencilSimple size={14} aria-hidden="true" />,
+                                        onClick: () => openEditDialog(entity, rec),
+                                      }
+                                    : {
+                                        key: 'create',
+                                        label: 'Input Kehadiran',
+                                        title: 'Input Sakit / Izin / Dinas / Alpa',
+                                        iconOnly: true,
+                                        disabled: isActionDisabled,
+                                        icon: <PlusCircle size={14} aria-hidden="true" />,
+                                        onClick: () => openCreateDialog(entity),
+                                      },
+                                ]}
+                              />
                             </td>
                           )}
                         </tr>
@@ -670,13 +798,16 @@ export default function ReportsPage() {
               </span>
               <span>
                 Hadir: {dailySummary.hadir} · Terlambat: {dailySummary.terlambat} · Sakit: {dailySummary.sakit} · Izin: {dailySummary.izin}
-                {isTeacher ? ` · Dinas: ${dailySummary.dinas}` : ''} · Alpa: {dailySummary.alpa} · Belum Absen: {dailySummary.belum}
+                {isTeacher ? ` · Dinas: ${dailySummary.dinas}` : ''} · Alpa: {dailySummary.alpa}
+                {dailySummary.libur > 0 ? ` · Libur: ${dailySummary.libur}` : ''}
+                {dailySummary.noSchedule > 0 ? ` · Tidak Ada Jadwal: ${dailySummary.noSchedule}` : ''}
+                {` · Belum Absen: ${dailySummary.belum}`}
               </span>
             </div>
           </section>
         )}
 
-        {tab === 'logs' && isAdmin && (
+        {tab === 'logs' && canViewLogs && (
           <section className="panel-table audit-log-panel">
             <div className="panel-table-head">
               <div>
@@ -814,6 +945,35 @@ export default function ReportsPage() {
           />
         )}
       </div>
+
+      <NativeDialog
+        open={alpaConfirmOpen}
+        onClose={() => !generatingAlpa && setAlpaConfirmOpen(false)}
+        title="Generate Alpa Otomatis"
+      >
+        <p style={{ margin: 0 }}>
+          Tandai seluruh guru berjadwal dan siswa aktif yang belum memiliki catatan kehadiran pada{' '}
+          <strong>{formatDisplayDateLong(selectedDate)}</strong> sebagai <strong>Alpa</strong>?
+        </p>
+        <div className="dialog-footer dialog-footer-inline">
+          <button
+            type="button"
+            className="btn"
+            disabled={generatingAlpa}
+            onClick={() => setAlpaConfirmOpen(false)}
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={generatingAlpa}
+            onClick={handleGenerateAlpa}
+          >
+            <span>{generatingAlpa ? 'Memproses...' : 'Ya, Generate Alpa'}</span>
+          </button>
+        </div>
+      </NativeDialog>
 
       <NativeDialog
         open={attendanceDialog !== null}

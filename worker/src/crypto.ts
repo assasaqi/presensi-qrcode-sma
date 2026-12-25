@@ -1,3 +1,5 @@
+import bcrypt from 'bcryptjs';
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -72,6 +74,14 @@ export async function hashSecret(secret: string, iterations = PBKDF2_ITERATIONS)
 
 export async function verifySecret(secret: string, stored: string | null | undefined): Promise<boolean> {
   if (!stored) return false;
+  if (/^\$2[aby]\$\d{2}\$/.test(stored)) {
+    try {
+      const normalized = stored.startsWith('$2y$') ? `$2a$${stored.slice(4)}` : stored;
+      return await bcrypt.compare(secret, normalized);
+    } catch {
+      return false;
+    }
+  }
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
   const iterations = Number(parts[1]);

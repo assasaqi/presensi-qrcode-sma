@@ -19,7 +19,7 @@ export function getCsrfToken(): string {
   return meta?.content ?? '';
 }
 
-function buildCsrfHeaders(): Record<string, string> {
+export function buildCsrfHeaders(): Record<string, string> {
   const xsrfCookie = getCookieValue('XSRF-TOKEN');
   if (xsrfCookie) {
     return { 'X-XSRF-TOKEN': xsrfCookie };

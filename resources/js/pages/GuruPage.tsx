@@ -1,4 +1,3 @@
-import { Head, router, usePage } from '@inertiajs/react';
 import {
   CalendarCheck,
   CheckCircle,
@@ -12,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { StatusTag } from '../components/StatusTag';
+import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import {
   formatDisplayDate,
   formatDisplayMonth,
@@ -94,6 +94,7 @@ const TODAY_STATUS_LABELS: Record<AttendanceStatus, string> = {
 
 export default function GuruPage() {
   const { props } = usePage<GuruPageProps>();
+  const { navigate } = useAppNavigation();
   const {
     schoolSetting,
     activeAcademicYear,
@@ -124,13 +125,9 @@ export default function GuruPage() {
       const nextMonth = overrides.month ?? selectedMonth;
       const params: Record<string, string> = nextTab === 'schedule' ? {} : { month: nextMonth };
 
-      router.get(TAB_ROUTES[nextTab], params, {
-        preserveState: true,
-        preserveScroll: true,
-        replace: true,
-      });
+      void navigate(TAB_ROUTES[nextTab], { data: params, replace: true });
     },
-    [tab, selectedMonth],
+    [tab, selectedMonth, navigate],
   );
 
   const scheduleRows = teachingSchedules ?? [];
@@ -182,31 +179,34 @@ export default function GuruPage() {
     <div className="page-actions panel-table-actions no-print">
       <a
         href={`/guru/export?${exportQueryString}&format=xlsx`}
-        className="btn btn-tonal btn-icon-only"
+        className="btn btn-tonal btn-sm"
         aria-label="Unduh Excel"
         title="Unduh Excel"
       >
         <md-ripple />
-        <FileXls size={20} className="icon-green" aria-hidden="true" />
+        <FileXls size={16} className="icon-green" aria-hidden="true" />
+        <span>Excel</span>
       </a>
       <a
         href={`/guru/export?${exportQueryString}&format=pdf`}
-        className="btn btn-icon-only"
+        className="btn btn-sm"
         aria-label="Unduh PDF"
         title="Unduh PDF"
       >
         <md-ripple />
-        <FilePdf size={20} className="icon-red" aria-hidden="true" />
+        <FilePdf size={16} className="icon-red" aria-hidden="true" />
+        <span>PDF</span>
       </a>
       <button
         type="button"
-        className="btn btn-icon-only"
+        className="btn btn-sm"
         onClick={() => window.print()}
         aria-label="Cetak Presensi"
         title="Cetak"
       >
         <md-ripple />
-        <Printer size={20} className="icon-indigo" aria-hidden="true" />
+        <Printer size={16} className="icon-indigo" aria-hidden="true" />
+        <span>Cetak</span>
       </button>
     </div>
   );
@@ -386,10 +386,10 @@ export default function GuruPage() {
               <div className="page-actions panel-table-actions">
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-sm"
                   onClick={() => window.print()}
                 >
-                  <Printer size={17} className="icon-indigo" aria-hidden="true" />
+                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
                   <span>Cetak</span>
                 </button>
               </div>

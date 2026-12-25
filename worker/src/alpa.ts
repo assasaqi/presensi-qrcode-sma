@@ -1,7 +1,8 @@
 import { getDb, chunk, selectAll } from './db';
+import { findHolidayOnDate } from './holiday';
 import { nowInTz, isoDayFromDate } from './time';
 import { operationalDays } from './pages/shared';
-import type { AttendanceRow, Env, HolidayRow, SchoolSettingRow } from './types';
+import type { AttendanceRow, Env, SchoolSettingRow } from './types';
 
 export interface AlpaResult {
   date: string;
@@ -21,8 +22,7 @@ export async function generateForDate(env: Env, targetDate: string | null = null
   const dateStr = targetDate ?? local.date;
   const isoDay = isoDayFromDate(dateStr);
 
-  const holidayRes = await db.from('holidays').select('*').eq('date', dateStr).limit(1).maybeSingle();
-  const holiday = holidayRes.data as HolidayRow | null;
+  const holiday = await findHolidayOnDate(db, dateStr);
   if (holiday) {
     return { date: dateStr, skipped: true, reason: `Dilewati karena hari libur: ${holiday.name}`, createdCount: 0 };
   }

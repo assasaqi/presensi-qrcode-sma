@@ -5,18 +5,25 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:worker": "wrangler dev",
     "start": "tsx server/index.ts",
     "build": "tsc -b && vite build",
+    "deploy": "npm run build && wrangler deploy",
     "preview": "vite preview",
     "typecheck": "tsc -b && tsc -p tsconfig.worker.json",
     "typecheck:worker": "tsc -p tsconfig.worker.json",
     "test": "vitest run",
-    "db:local": "node database/setup-local.mjs"
+    "db:local": "node database/setup-local.mjs",
+    "db:import-mysql": "node database/import-from-mysql.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "@material/web": "^2.5.0",
     "@phosphor-icons/react": "^2.1.7",
+    "@supabase/supabase-js": "^2.121.0",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "^1.172.1",
+    "bcryptjs": "^3.0.3",
     "hono": "^5.0.3",
     "html5-qrcode": "^2.3.8",
     "jspdf": "^4.2.1",
@@ -27,6 +34,8 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
@@ -37,6 +46,7 @@
     "tsx": "^4.23.16",
     "typescript": "^5.7.2",
     "vite": "^6.1.0",
-    "vitest": "^3.0.5"
+    "vitest": "^3.0.5",
+    "wrangler": "^4.177.0"
   }
 }

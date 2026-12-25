@@ -1,16 +1,21 @@
-import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-// Frontend SPA (React). `@inertiajs/react` di-alias ke shim lokal agar halaman
-// React lama tetap berfungsi tanpa dependensi server Laravel/Inertia.
+const BACKEND_TARGET = 'http://127.0.0.1:8787';
+
+const BACKEND_GET_PREFIXES = [
+  '/api/',
+  '/up',
+  '/school-logo',
+  '/import-template/',
+  '/guru/export',
+  '/reports/export',
+  '/reports/monthly/export',
+  '/cards/export-pdf',
+];
+
 export default defineConfig({
   plugins: [react()],
-  resolve: {
-    alias: {
-      '@inertiajs/react': fileURLToPath(new URL('./resources/js/lib/inertia.tsx', import.meta.url)),
-    },
-  },
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
@@ -21,16 +26,17 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     proxy: {
-      // SPA mem-boot dengan fetch ke path saat ini + header `X-Inertia` dan
-      // mengharapkan JSON dari backend Hono. Teruskan request tersebut (dan semua
-      // mutasi) ke `npm start`; navigasi GET biasa tetap dilayani Vite (HTML + HMR).
       '/': {
-        target: 'http://127.0.0.1:8787',
+        target: BACKEND_TARGET,
         changeOrigin: false,
         bypass(req) {
           const isRead = req.method === 'GET' || req.method === 'HEAD';
-          if (isRead && req.headers['x-inertia'] !== 'true') return req.url;
-          return undefined;
+          if (!isRead) return undefined;
+          const url = req.url ?? '/';
+          if (BACKEND_GET_PREFIXES.some((prefix) => url.startsWith(prefix))) {
+            return undefined;
+          }
+          return req.url;
         },
       },
     },

@@ -1,5 +1,6 @@
 import { getSetting, type Ctx } from '../context';
 import { selectAll } from '../db';
+import { findHolidaysInRange } from '../holiday';
 import {
   serializeAttendance,
   serializeHoliday,
@@ -8,7 +9,7 @@ import {
   serializeTeacher,
 } from '../serialize';
 import { nowInTz } from '../time';
-import type { AttendanceRow, AttendanceRuleRow, HolidayRow, StudentRow, UserRow } from '../types';
+import type { AttendanceRow, AttendanceRuleRow, StudentRow, UserRow } from '../types';
 import { baseProps, loadClasses, loadTeachers, mapClass } from './shared';
 
 interface LocalUser {
@@ -44,13 +45,13 @@ export async function renderKiosk(ctx: Ctx): Promise<Record<string, unknown>> {
   const setting = await getSetting(ctx);
   const today = nowInTz(setting.timezone).date;
 
-  const [teachers, classes, students, attendances, rulesRes, holidaysRes] = await Promise.all([
+  const [teachers, classes, students, attendances, rulesRes, holidays] = await Promise.all([
     loadTeachers(ctx),
     loadClasses(ctx, { withTeacher: false }),
     selectAll<StudentRow>(() => ctx.db.from('students').select('*').order('name').order('id') as never),
     getTodayAttendances(ctx, today, user),
     ctx.db.from('attendance_rules').select('*').order('id'),
-    ctx.db.from('holidays').select('*').eq('date', today).order('id'),
+    findHolidaysInRange(ctx.db, today, today),
   ]);
 
   const base = await baseProps(ctx);
@@ -62,7 +63,7 @@ export async function renderKiosk(ctx: Ctx): Promise<Record<string, unknown>> {
     students: students.map((s) => serializeStudent(s, false)),
     todayAttendances: attendances.map(serializeAttendance),
     rules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
-    holidays: ((holidaysRes.data ?? []) as HolidayRow[]).map(serializeHoliday),
+    holidays: holidays.map(serializeHoliday),
   };
 }
 

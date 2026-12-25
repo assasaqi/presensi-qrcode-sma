@@ -1,9 +1,8 @@
-import { Link, router, usePage } from '@inertiajs/react';
 import {
   Buildings,
+  CalendarBlank,
   CalendarCheck,
   CalendarDots,
-  CaretDown,
   ChartBar,
   ChalkboardTeacher,
   ClockCounterClockwise,
@@ -16,8 +15,11 @@ import {
   SignOut,
   Student,
   UsersThree,
+  X,
 } from '@phosphor-icons/react';
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import brandLogoHorizontal from '../../images/logo-presensiqr-horizontal.webp';
+import { Link, useAppNavigation, usePage } from '../lib/navigation';
 import { SharedPageProps } from '../types/attendance';
 
 interface SubNavItem {
@@ -51,14 +53,20 @@ function useNavModel() {
   const urlTarget = new URLSearchParams(queryString).get('target');
   const activeTarget = urlTarget ?? props.filters?.target ?? 'student';
 
+  const isAdmin = currentUser.role === 'admin';
+  const isPiket = currentUser.role === 'piket';
+  const isKepalaMadrasah = currentUser.role === 'kepala_madrasah';
+  const isManager = isAdmin || isPiket;
+  const isWakaKurikulum = Boolean(currentUser.isWakaKurikulum) && !isAdmin;
+
   const reportSubItems: SubNavItem[] =
-    currentUser.role === 'admin'
+    isManager || isKepalaMadrasah
       ? [
           {
             id: 'reports-teacher',
             href: '/reports/daily?target=teacher',
-            label: 'Laporan Guru',
-            icon: <ChalkboardTeacher size={16} className="icon-blue" aria-hidden="true" />,
+            label: 'Riwayat Guru',
+            icon: <ChalkboardTeacher size={18} className="icon-blue" aria-hidden="true" />,
             isActive: (path, target) =>
               path.startsWith('/reports') &&
               path !== '/reports/logs' &&
@@ -68,81 +76,114 @@ function useNavModel() {
           {
             id: 'reports-student',
             href: '/reports/daily?target=student',
-            label: 'Laporan Siswa',
-            icon: <Student size={16} className="icon-green" aria-hidden="true" />,
+            label: 'Riwayat Siswa',
+            icon: <Student size={18} className="icon-green" aria-hidden="true" />,
             isActive: (path, target) =>
               path.startsWith('/reports') &&
               path !== '/reports/logs' &&
               path !== '/reports/monthly' &&
               target !== 'teacher',
           },
-          {
-            id: 'reports-monthly',
-            href: '/reports/monthly',
-            label: 'Rekap Bulanan',
-            icon: <CalendarDots size={16} className="icon-orange" aria-hidden="true" />,
-            isActive: (path) => path === '/reports/monthly',
-          },
-          {
-            id: 'reports-logs',
-            href: '/reports/logs',
-            label: 'Audit Log',
-            icon: <ClockCounterClockwise size={16} className="icon-purple" aria-hidden="true" />,
-            isActive: (path) => path === '/reports/logs',
-          },
+          ...(isAdmin
+            ? [
+                {
+                  id: 'reports-monthly',
+                  href: '/reports/monthly',
+                  label: 'Rekap Bulanan',
+                  icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
+                  isActive: (path: string) => path === '/reports/monthly',
+                },
+              ]
+            : []),
+          ...(isAdmin || isKepalaMadrasah
+            ? [
+                {
+                  id: 'reports-logs',
+                  href: '/reports/logs',
+                  label: 'Audit Log',
+                  icon: <ClockCounterClockwise size={18} className="icon-purple" aria-hidden="true" />,
+                  isActive: (path: string) => path === '/reports/logs',
+                },
+              ]
+            : []),
         ]
       : currentUser.role === 'wali_kelas'
         ? [
             {
               id: 'reports-daily-wali',
               href: '/reports/daily',
-              label: 'Laporan Harian',
-              icon: <FileText size={16} className="icon-blue" aria-hidden="true" />,
+              label: 'Riwayat Harian',
+              icon: <FileText size={18} className="icon-blue" aria-hidden="true" />,
               isActive: (path) => path === '/reports/daily' || path === '/reports',
             },
             {
               id: 'reports-monthly-wali',
               href: '/reports/monthly',
               label: 'Rekap Bulanan',
-              icon: <CalendarDots size={16} className="icon-orange" aria-hidden="true" />,
+              icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
               isActive: (path) => path === '/reports/monthly',
             },
           ]
         : [];
 
-  const masterSubItems: SubNavItem[] =
-    currentUser.role === 'admin'
-      ? [
-          {
-            id: 'master-students',
-            href: '/students',
-            label: 'Data Siswa',
-            icon: <Student size={16} className="icon-cyan" aria-hidden="true" />,
-            isActive: (path) => path.startsWith('/students'),
-          },
-          {
-            id: 'master-teachers',
-            href: '/teachers',
-            label: 'Data Guru',
-            icon: <ChalkboardTeacher size={16} className="icon-teal" aria-hidden="true" />,
-            isActive: (path) => path.startsWith('/teachers'),
-          },
-          {
-            id: 'master-classes',
-            href: '/classes',
-            label: 'Data Kelas',
-            icon: <Buildings size={16} className="icon-amber" aria-hidden="true" />,
-            isActive: (path) => path.startsWith('/classes'),
-          },
-          {
-            id: 'master-schedules',
-            href: '/teaching-schedules',
-            label: 'Jadwal Mengajar',
-            icon: <CalendarCheck size={16} className="icon-pink" aria-hidden="true" />,
-            isActive: (path) => path.startsWith('/teaching-schedules'),
-          },
-        ]
-      : [];
+  const scheduleSubItem: SubNavItem = {
+    id: 'master-schedules',
+    href: '/teaching-schedules',
+    label: 'Jadwal Mengajar',
+    icon: <CalendarCheck size={18} className="icon-pink" aria-hidden="true" />,
+    isActive: (path) => path === '/teaching-schedules',
+  };
+
+  const scheduleRecapSubItem: SubNavItem = {
+    id: 'master-schedule-recap',
+    href: '/teaching-schedules/recap',
+    label: 'Rekap Jadwal Mengajar',
+    icon: <ChartBar size={18} className="icon-pink" aria-hidden="true" />,
+    isActive: (path) => path === '/teaching-schedules/recap',
+  };
+
+  const picketSubItem: SubNavItem = {
+    id: 'master-pickets',
+    href: '/picket-schedules',
+    label: 'Jadwal Piket',
+    icon: <CalendarDots size={18} className="icon-teal" aria-hidden="true" />,
+    isActive: (path) => path.startsWith('/picket-schedules'),
+  };
+
+  const teachersSubItem: SubNavItem = {
+    id: 'master-teachers',
+    href: '/teachers',
+    label: 'Data Guru',
+    icon: <ChalkboardTeacher size={18} className="icon-teal" aria-hidden="true" />,
+    isActive: (path) => path.startsWith('/teachers'),
+  };
+
+  const masterSubItems: SubNavItem[] = isAdmin
+    ? [
+        {
+          id: 'master-students',
+          href: '/students',
+          label: 'Data Siswa',
+          icon: <Student size={18} className="icon-cyan" aria-hidden="true" />,
+          isActive: (path) => path.startsWith('/students'),
+        },
+        teachersSubItem,
+        {
+          id: 'master-classes',
+          href: '/classes',
+          label: 'Data Kelas',
+          icon: <Buildings size={18} className="icon-amber" aria-hidden="true" />,
+          isActive: (path) => path.startsWith('/classes'),
+        },
+        scheduleSubItem,
+        scheduleRecapSubItem,
+        picketSubItem,
+      ]
+    : isPiket || isKepalaMadrasah
+      ? [scheduleRecapSubItem, picketSubItem]
+      : isWakaKurikulum
+        ? [teachersSubItem, scheduleSubItem, scheduleRecapSubItem, picketSubItem]
+        : [];
 
   const allNavItems: NavItem[] = [
     {
@@ -151,7 +192,7 @@ function useNavModel() {
       matchPrefix: ['/dashboard'],
       label: 'Dashboard',
       icon: <ChartBar size={18} className="icon-blue" aria-hidden="true" />,
-      visible: currentUser.role !== 'guru',
+      visible: currentUser.role !== 'guru' && !isKepalaMadrasah,
       section: 'Menu Utama',
     },
     {
@@ -162,6 +203,17 @@ function useNavModel() {
       icon: <ChalkboardTeacher size={18} className="icon-teal" aria-hidden="true" />,
       visible: currentUser.role === 'guru',
       section: 'Menu Utama',
+    },
+    {
+      id: 'my-card',
+      href: '/kartu-qr-saya',
+      matchPrefix: ['/kartu-qr-saya'],
+      label: 'Kartu QR Saya',
+      icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
+      visible:
+        Boolean(currentUser.teacherId) &&
+        (currentUser.role === 'guru' || currentUser.role === 'wali_kelas'),
+      section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Menu Utama',
     },
     {
       id: 'kiosk',
@@ -176,30 +228,11 @@ function useNavModel() {
       id: 'reports',
       href: '/reports/daily',
       matchPrefix: ['/reports'],
-      label: currentUser.role === 'admin' ? 'Laporan' : 'Laporan & RDM',
+      label: currentUser.role === 'wali_kelas' ? 'Riwayat & RDM' : 'Riwayat',
       icon: <FileText size={18} className="icon-green" aria-hidden="true" />,
-      visible: currentUser.role === 'admin' || currentUser.role === 'wali_kelas',
-      section: currentUser.role === 'admin' ? 'Manajemen' : 'Perwalian',
+      visible: isManager || isKepalaMadrasah || currentUser.role === 'wali_kelas',
+      section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Manajemen',
       children: reportSubItems,
-    },
-    {
-      id: 'master',
-      href: '/students',
-      matchPrefix: ['/students', '/teachers', '/classes', '/teaching-schedules'],
-      label: 'Data Master',
-      icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
-      visible: currentUser.role === 'admin',
-      section: 'Manajemen',
-      children: masterSubItems,
-    },
-    {
-      id: 'cards',
-      href: '/cards',
-      matchPrefix: ['/cards'],
-      label: 'Kartu QR',
-      icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
-      visible: currentUser.role === 'admin',
-      section: 'Manajemen',
     },
     {
       id: 'wali-cards',
@@ -211,9 +244,51 @@ function useNavModel() {
       section: 'Perwalian',
     },
     {
+      id: 'master',
+      href: isAdmin ? '/students' : isPiket || isKepalaMadrasah ? '/teaching-schedules/recap' : '/teachers',
+      matchPrefix: isAdmin
+        ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules']
+        : isPiket || isKepalaMadrasah
+          ? ['/teaching-schedules/recap', '/picket-schedules']
+          : ['/teachers', '/teaching-schedules', '/picket-schedules'],
+      label: 'Data Master',
+      icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
+      visible: isManager || isWakaKurikulum || isKepalaMadrasah,
+      section: 'Manajemen',
+      children: masterSubItems,
+    },
+    {
+      id: 'calendar',
+      href: '/calendar',
+      matchPrefix: ['/calendar', '/holidays'],
+      label: 'Kalender',
+      icon: <CalendarBlank size={18} className="icon-teal" aria-hidden="true" />,
+      visible:
+        isAdmin ||
+        isKepalaMadrasah ||
+        currentUser.role === 'guru' ||
+        currentUser.role === 'wali_kelas' ||
+        isWakaKurikulum,
+      section:
+        isAdmin || isKepalaMadrasah || isWakaKurikulum
+          ? 'Manajemen'
+          : currentUser.role === 'wali_kelas'
+            ? 'Perwalian'
+            : 'Menu Utama',
+    },
+    {
+      id: 'cards',
+      href: '/cards',
+      matchPrefix: ['/cards'],
+      label: 'Kartu QR',
+      icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
+      visible: isAdmin,
+      section: 'Manajemen',
+    },
+    {
       id: 'settings',
       href: '/settings/school',
-      matchPrefix: ['/settings', '/attendance-rules', '/holidays', '/academic-years'],
+      matchPrefix: ['/settings', '/attendance-rules', '/academic-years'],
       label: 'Pengaturan',
       icon: <GearSix size={18} className="icon-indigo" aria-hidden="true" />,
       visible: currentUser.role === 'admin',
@@ -226,9 +301,11 @@ function useNavModel() {
       ? 'Super Admin'
       : currentUser.role === 'piket'
         ? 'Petugas Piket'
-        : currentUser.role === 'guru'
-          ? 'Guru'
-          : 'Wali Kelas';
+        : currentUser.role === 'kepala_madrasah'
+          ? 'Kepala Madrasah'
+          : currentUser.role === 'guru'
+            ? 'Guru'
+            : 'Wali Kelas';
 
   const initials = currentUser.name
     .split(' ')
@@ -246,6 +323,15 @@ function useNavModel() {
   };
 }
 
+interface FlatNavLink {
+  id: string;
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+  section: string;
+  isActive: boolean;
+}
+
 function NavMenuList({
   navItems,
   currentPath,
@@ -259,117 +345,53 @@ function NavMenuList({
   listClassName: string;
   onNavigate?: () => void;
 }) {
-  const instanceId = useId();
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const item of navItems) {
-      if (item.children && item.children.length > 0 && item.matchPrefix.some((p) => currentPath.startsWith(p))) {
-        initial[item.id] = true;
+  const entries: FlatNavLink[] = [];
+  for (const item of navItems) {
+    if (item.children && item.children.length > 0) {
+      for (const sub of item.children) {
+        entries.push({
+          id: sub.id,
+          href: sub.href,
+          label: sub.label,
+          icon: sub.icon,
+          section: item.section,
+          isActive: sub.isActive(currentPath, activeTarget),
+        });
       }
+    } else {
+      entries.push({
+        id: item.id,
+        href: item.href,
+        label: item.label,
+        icon: item.icon,
+        section: item.section,
+        isActive: item.matchPrefix.some((prefix) => currentPath.startsWith(prefix)),
+      });
     }
-    return initial;
-  });
-
-  useEffect(() => {
-    setExpandedGroups((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const item of navItems) {
-        if (item.children && item.children.length > 0 && item.matchPrefix.some((p) => currentPath.startsWith(p))) {
-          if (!next[item.id]) {
-            next[item.id] = true;
-            changed = true;
-          }
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [currentPath, navItems]);
+  }
 
   return (
     <ul className={listClassName}>
-      {navItems.map((item, index) => {
-        const isCurrentGroup = item.matchPrefix.some((prefix) => currentPath.startsWith(prefix));
-        const hasChildren = Boolean(item.children && item.children.length > 0);
-        const sectionLabel =
-          item.section !== navItems[index - 1]?.section ? (
+      {entries.map((entry, index) => (
+        <Fragment key={entry.id}>
+          {entry.section !== entries[index - 1]?.section ? (
             <li className="nav-section-label" aria-hidden="true">
-              {item.section}
+              {entry.section}
             </li>
-          ) : null;
-
-        if (hasChildren && item.children) {
-          const isExpanded = Boolean(expandedGroups[item.id]);
-          const submenuId = `${instanceId}-submenu-${item.id}`;
-
-          return (
-            <Fragment key={item.id}>
-              {sectionLabel}
-              <li>
-                <button
-                  type="button"
-                  className="nav-link"
-                  aria-expanded={isExpanded}
-                  aria-controls={submenuId}
-                  data-active-group={isCurrentGroup ? 'true' : undefined}
-                  onClick={() =>
-                    setExpandedGroups((prev) => ({
-                      ...prev,
-                      [item.id]: !prev[item.id],
-                    }))
-                  }
-                >
-                  <md-ripple />
-                  {item.icon}
-                  <span>{item.label}</span>
-                  <CaretDown size={15} className="nav-link-chevron" aria-hidden="true" />
-                </button>
-                <ul id={submenuId} className="nav-submenu-list" hidden={!isExpanded}>
-                  {item.children.map((sub) => {
-                    const isSubCurrent = sub.isActive(currentPath, activeTarget);
-                    return (
-                      <li key={sub.id}>
-                        <Link
-                          href={sub.href}
-                          className="nav-link nav-sublink"
-                          prefetch
-                          cacheFor="30s"
-                          aria-current={isSubCurrent ? 'page' : undefined}
-                          onClick={onNavigate}
-                        >
-                          <md-ripple />
-                          {sub.icon}
-                          <span>{sub.label}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            </Fragment>
-          );
-        }
-
-        return (
-          <Fragment key={item.id}>
-            {sectionLabel}
-            <li>
-              <Link
-                href={item.href}
-                className="nav-link"
-                prefetch
-                cacheFor="30s"
-                aria-current={isCurrentGroup ? 'page' : undefined}
-                onClick={onNavigate}
-              >
-                <md-ripple />
-                {item.icon}
-                <span>{item.label}</span>
-              </Link>
-            </li>
-          </Fragment>
-        );
-      })}
+          ) : null}
+          <li>
+            <Link
+              href={entry.href}
+              className="nav-link"
+              aria-current={entry.isActive ? 'page' : undefined}
+              onClick={onNavigate}
+            >
+              {entry.icon}
+              <span>{entry.label}</span>
+            </Link>
+          </li>
+        </Fragment>
+      ))}
     </ul>
   );
 }
@@ -377,7 +399,6 @@ function NavMenuList({
 export function AppSidebar() {
   const { props } = usePage<SharedPageProps>();
   const currentUser = props.auth.user;
-  const settings = props.schoolSetting;
   const { navItems, currentPath, activeTarget } = useNavModel();
 
   if (!currentUser) return null;
@@ -386,26 +407,24 @@ export function AppSidebar() {
     <aside className="app-sidebar no-print" aria-label="Sidebar Navigasi">
       <Link
         href={
-          currentUser.role === 'piket'
-            ? '/kiosk'
-            : currentUser.role === 'guru'
-              ? '/guru'
+          currentUser.role === 'guru'
+            ? '/guru'
+            : currentUser.role === 'kepala_madrasah'
+              ? '/reports/daily'
               : '/dashboard'
         }
-        prefetch
-        cacheFor="30s"
         className="sidebar-brand"
       >
-        <span className="brand-icon">
-          <QrCode size={21} weight="bold" aria-hidden="true" />
-        </span>
-        <span>
-          <span className="brand-title">PresensiQR</span>
-          <span className="brand-subtitle">{settings?.name ?? 'Sistem Presensi'}</span>
-        </span>
+        <img
+          src={brandLogoHorizontal}
+          alt="PresensiQR"
+          className="sidebar-brand-logo"
+          width={900}
+          height={300}
+        />
       </Link>
 
-      <nav aria-label="Navigasi Utama">
+      <nav className="sidebar-nav" aria-label="Navigasi Utama">
         <NavMenuList
           navItems={navItems}
           currentPath={currentPath}
@@ -420,7 +439,19 @@ export function AppSidebar() {
 export function AppMobileNav() {
   const { props } = usePage<SharedPageProps>();
   const currentUser = props.auth.user;
-  const { currentPath } = useNavModel();
+  const { navItems, currentPath, activeTarget } = useNavModel();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const pop = document.getElementById('mobile-nav-popover');
+    if (!pop) return;
+    const handleToggle = (event: Event) => {
+      const state = (event as Event & { newState?: string }).newState;
+      setMenuOpen(state === 'open');
+    };
+    pop.addEventListener('toggle', handleToggle);
+    return () => pop.removeEventListener('toggle', handleToggle);
+  }, [currentUser]);
 
   if (!currentUser) return null;
 
@@ -430,8 +461,24 @@ export function AppMobileNav() {
       href: '/dashboard',
       label: 'Dashboard',
       icon: <ChartBar size={22} className="icon-blue" aria-hidden="true" />,
-      visible: currentUser.role !== 'guru',
+      visible: currentUser.role !== 'guru' && currentUser.role !== 'kepala_madrasah',
       isActive: () => currentPath === '/dashboard' || currentPath.startsWith('/dashboard/'),
+    },
+    {
+      id: 'reports-kepala',
+      href: '/reports/daily?target=teacher',
+      label: 'Riwayat',
+      icon: <FileText size={22} className="icon-green" aria-hidden="true" />,
+      visible: currentUser.role === 'kepala_madrasah',
+      isActive: () => currentPath.startsWith('/reports'),
+    },
+    {
+      id: 'guru',
+      href: '/guru',
+      label: 'Presensi Saya',
+      icon: <ChalkboardTeacher size={22} className="icon-teal" aria-hidden="true" />,
+      visible: currentUser.role === 'guru',
+      isActive: () => currentPath.startsWith('/guru'),
     },
     {
       id: 'kiosk',
@@ -441,112 +488,125 @@ export function AppMobileNav() {
       visible: currentUser.role === 'admin' || currentUser.role === 'piket',
       isActive: () => currentPath.startsWith('/kiosk'),
     },
-    {
-      id: 'settings',
-      href: '/settings/school',
-      label: 'Pengaturan',
-      icon: <GearSix size={22} className="icon-indigo" aria-hidden="true" />,
-      visible: currentUser.role === 'admin',
-      isActive: () =>
-        currentPath.startsWith('/settings') ||
-        currentPath.startsWith('/attendance-rules') ||
-        currentPath.startsWith('/holidays') ||
-        currentPath.startsWith('/academic-years'),
-    },
   ].filter((item) => item.visible);
 
-  if (items.length === 0) return null;
-
   return (
-    <nav className="mobile-bottom-nav no-print" aria-label="Menu Utama Seluler">
-      {items.map((item) => {
-        const active = item.isActive();
+    <>
+      <nav className="mobile-bottom-nav no-print" aria-label="Menu Utama Seluler">
+        {items.map((item) => {
+          const active = item.isActive();
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              className="mobile-bottom-nav-item"
+              aria-label={item.label}
+              title={item.label}
+              aria-current={active ? 'page' : undefined}
+            >
+              {item.icon}
+              <span className="mobile-bottom-nav-label">{item.label}</span>
+            </Link>
+          );
+        })}
 
-        return (
-          <Link
-            key={item.id}
-            href={item.href}
-            prefetch
-            cacheFor="30s"
-            className="mobile-bottom-nav-item"
-            aria-label={item.label}
-            title={item.label}
-            aria-current={active ? 'page' : undefined}
+        <button
+          type="button"
+          className="mobile-bottom-nav-item mobile-bottom-nav-menu"
+          aria-controls="mobile-nav-popover"
+          aria-expanded={menuOpen}
+          aria-label="Menu"
+          title="Menu"
+          {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
+        >
+          <List size={22} className="icon-teal" aria-hidden="true" />
+          <span className="mobile-bottom-nav-label">Menu</span>
+        </button>
+      </nav>
+
+      <nav
+        id="mobile-nav-popover"
+        className="mobile-menu-popover"
+        aria-label="Menu Navigasi Seluler"
+        {...({ popover: 'auto' } as Record<string, string>)}
+      >
+        <div className="mobile-menu-head">
+          <span className="mobile-menu-heading">Menu</span>
+          <button
+            type="button"
+            className="mobile-menu-close"
+            aria-label="Tutup menu"
+            title="Tutup menu"
+            {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'hide' } as Record<string, string>)}
           >
-            <md-ripple />
-            {item.icon}
-          </Link>
-        );
-      })}
-    </nav>
+            <X size={17} weight="bold" aria-hidden="true" />
+          </button>
+        </div>
+
+        <NavMenuList
+          navItems={navItems}
+          currentPath={currentPath}
+          activeTarget={activeTarget}
+          listClassName="mobile-menu-list"
+          onNavigate={() => {
+            const pop = document.getElementById('mobile-nav-popover') as HTMLElement & {
+              hidePopover?: () => void;
+            };
+            pop?.hidePopover?.();
+          }}
+        />
+      </nav>
+    </>
   );
 }
 
 export function AppTopbar({
   kioskLocked = false,
   onRequestUnlock,
+  topbarSlotRef,
 }: {
   kioskLocked?: boolean;
   onRequestUnlock?: () => void;
+  topbarSlotRef?: (element: HTMLDivElement | null) => void;
 }) {
-  const { props } = usePage<SharedPageProps>();
+  const { props, url } = usePage<SharedPageProps>();
+  const { mutate, flushAll } = useAppNavigation();
   const currentUser = props.auth.user;
-  const settings = props.schoolSetting;
-  const { navItems, roleLabel, initials, currentPath, activeTarget } = useNavModel();
+  const { roleLabel, initials } = useNavModel();
 
   if (!currentUser) return null;
+
+  const isKioskPage = url.split('?')[0].startsWith('/kiosk');
 
   return (
     <header className="topbar no-print">
       <div className="topbar-inner">
         <div className="topbar-left">
           {!kioskLocked ? (
-            <div className="mobile-brand-trigger">
-              <button
-                type="button"
-                className="btn-icon"
-                aria-controls="mobile-nav-popover"
-                aria-label="Buka Menu Navigasi"
-                {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
-              >
-                <md-ripple />
-                <List size={20} className="icon-indigo" aria-hidden="true" />
-              </button>
-              <span className="brand-title">PresensiQR</span>
-
-              <nav
-                id="mobile-nav-popover"
-                className="mobile-menu-popover"
-                aria-label="Menu Navigasi Seluler"
-                {...({ popover: 'auto' } as Record<string, string>)}
-              >
-                <NavMenuList
-                  navItems={navItems}
-                  currentPath={currentPath}
-                  activeTarget={activeTarget}
-                  listClassName="mobile-menu-list"
-                  onNavigate={() => {
-                    const pop = document.getElementById('mobile-nav-popover') as HTMLElement & {
-                      hidePopover?: () => void;
-                    };
-                    pop?.hidePopover?.();
-                  }}
+            !isKioskPage && (
+              <div className="mobile-brand-trigger">
+                <img
+                  src={brandLogoHorizontal}
+                  alt="PresensiQR"
+                  className="mobile-brand-logo"
+                  width={900}
+                  height={300}
                 />
-              </nav>
-            </div>
+              </div>
+            )
           ) : (
             <div className="status-tag" data-tone="warn">
               <LockKey size={15} weight="bold" aria-hidden="true" />
-              <span>Mode Pemindai QR Terkunci • {settings?.name}</span>
+              <span>Mode Pemindai QR Terkunci</span>
             </div>
           )}
         </div>
 
         <div className="topbar-actions">
+          <div className="topbar-kiosk-slot" ref={topbarSlotRef} />
           {kioskLocked ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={onRequestUnlock}>
-              <md-ripple />
-              <LockKey size={16} aria-hidden="true" />
+              <LockKey size={18} aria-hidden="true" />
               <span>Buka Kunci</span>
             </button>
           ) : (
@@ -559,7 +619,6 @@ export function AppTopbar({
                 title={`${currentUser.name} • ${roleLabel}`}
                 {...({ popoverTarget: 'account-menu-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
               >
-                <md-ripple />
                 <span className="account-trigger-avatar">{initials}</span>
               </button>
 
@@ -578,7 +637,7 @@ export function AppTopbar({
                     <div className="user-chip-role">{roleLabel}</div>
                   </div>
                 </div>
-                <md-divider />
+                <hr className="menu-divider" />
                 <div style={{ paddingTop: '0.5rem' }}>
                   <button
                     type="button"
@@ -588,11 +647,10 @@ export function AppTopbar({
                         hidePopover?: () => void;
                       };
                       pop?.hidePopover?.();
-                      router.flushAll();
-                      router.post('/logout');
+                      flushAll();
+                      void mutate('POST', '/api/logout');
                     }}
                   >
-                    <md-ripple />
                     <SignOut size={18} className="icon-red" aria-hidden="true" />
                     <span>Keluar</span>
                   </button>

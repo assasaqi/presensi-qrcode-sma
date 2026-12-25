@@ -15,12 +15,15 @@ import {
   todayAttendanceAction,
   updateCorrectionAction,
   updateNotesAction,
+  verifyLocationAction,
 } from './actions/attendance';
 import { loginAction, logoutAction, verifyKioskExitAction } from './actions/auth';
 import { importExcelAction } from './actions/import';
 import {
   activateAcademicYearAction,
+  createTeacherAccountAction,
   deleteSchoolLogoAction,
+  destroyCalendarEventAction,
   destroyClassAction,
   destroyHolidayAction,
   destroyRuleAction,
@@ -29,6 +32,7 @@ import {
   regenerateStudentQrAction,
   regenerateTeacherQrAction,
   storeAcademicYearAction,
+  storeCalendarEventAction,
   storeClassAction,
   storeHolidayAction,
   storeRuleAction,
@@ -38,7 +42,9 @@ import {
   toggleStudentActiveAction,
   toggleTeacherActiveAction,
   toggleUserActiveAction,
+  updateCalendarEventAction,
   updateClassAction,
+  updateHolidayAction,
   updateSchoolSettingAction,
   updateStudentAction,
   updateTeacherAction,
@@ -46,16 +52,21 @@ import {
   uploadSchoolLogoAction,
 } from './actions/master';
 import {
+  destroyPicketScheduleAction,
+  storePicketScheduleAction,
+  updatePicketScheduleAction,
+} from './actions/picket';
+import {
   destroyScheduleAction,
   storeScheduleAction,
   updateScheduleAction,
 } from './actions/schedules';
 import {
   buildCtx,
-  homePathForRole,
+  ensureCsrfCookie,
   HttpError,
+  jsonResponse,
   pageResponse,
-  redirectResponse,
   requireUser,
   verifyCsrf,
   withCookies,
@@ -63,9 +74,12 @@ import {
 } from './context';
 import { getDb } from './db';
 import type { AppContext, HonoEnv } from './hono-env';
-import { renderPath } from './render';
+import { baseProps } from './pages/shared';
+import { acknowledgeReleaseCookie, buildReleasePayload } from './release';
+import { renderPath, resolvePageForPath } from './render';
 import { nowInTz } from './time';
 import type { Env, Role } from './types';
+import { readBody, text } from './validate';
 
 // =====================================================================
 // Rate limit in-memory per isolate (best effort, cukup untuk 1 sekolah)
@@ -86,7 +100,6 @@ function pruneBuckets(map: Map<string, RateBucket>, now: number): void {
   }
 }
 
-/** Kembalikan detik tunggu bila melebihi batas, atau null bila masih boleh. */
 function hitRateLimit(map: Map<string, RateBucket>, key: string, max: number, windowMs: number): number | null {
   const now = Date.now();
   pruneBuckets(map, now);
@@ -111,7 +124,7 @@ function clientIp(req: Request): string {
 }
 
 // =====================================================================
-// Ctx per request (dibuat sekali, hanya untuk path yang ditangani Worker)
+// Ctx per request
 // =====================================================================
 
 const ctxCache = new WeakMap<Request, Promise<Ctx>>();
@@ -126,29 +139,6 @@ function ctxFor(c: AppContext): Promise<Ctx> {
   return pending;
 }
 
-const PAGE_GET_PATHS = new Set<string>([
-  '/',
-  '/login',
-  '/dashboard',
-  '/guru',
-  '/guru/schedule',
-  '/kiosk',
-  '/reports/daily',
-  '/reports/logs',
-  '/reports/monthly',
-  '/cards',
-  '/students',
-  '/teachers',
-  '/classes',
-  '/teaching-schedules',
-  '/settings/school',
-  '/settings/operational',
-  '/settings/users',
-  '/holidays',
-  '/academic-years',
-  '/attendance-rules',
-]);
-
 const DYNAMIC_GET_PATHS = new Set<string>([
   '/up',
   '/school-logo',
@@ -158,27 +148,27 @@ const DYNAMIC_GET_PATHS = new Set<string>([
   '/cards/export-pdf',
 ]);
 
-/** Apakah GET/HEAD ke path ini harus ditangani Worker (bukan langsung static assets)? */
 function isWorkerGetPath(pathname: string): boolean {
   if (pathname === '/api' || pathname.startsWith('/api/')) return true;
   if (pathname.startsWith('/import-template/')) return true;
-  if (PAGE_GET_PATHS.has(pathname)) return true;
   if (DYNAMIC_GET_PATHS.has(pathname)) return true;
   return false;
 }
 
 const app = new Hono<HonoEnv>();
 
-// Header keamanan (port SecurityHeadersMiddleware Laravel).
-const SECURITY_HEADERS: Record<string, string> = {
+export const SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=()',
+  'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=()',
   'Content-Security-Policy':
     "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; " +
-    "script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
-    "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; " +
+    "frame-src 'self' https://challenges.cloudflare.com; " +
+    "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; " +
+    "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
+    "img-src 'self' data: blob:; " +
+    "media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; " +
     "worker-src 'self' blob:; object-src 'none'",
 };
 
@@ -195,8 +185,6 @@ app.use('*', async (c, next) => {
   });
 });
 
-// Middleware global: fallback static assets untuk GET non-route Worker; siapkan ctx,
-// CSRF, dan rate limit untuk request yang ditangani Worker.
 app.use('*', async (c, next) => {
   const method = c.req.method.toUpperCase();
   let pathname = c.req.path;
@@ -206,13 +194,11 @@ app.use('*', async (c, next) => {
 
   const isRead = method === 'GET' || method === 'HEAD';
 
-  // Static assets & SPA fallback (index.html) dilayani langsung tanpa menyentuh DB.
-  // Request ber-header X-Inertia (fetch internal SPA) tetap ditangani Worker.
+  // Static assets & SPA routes (TanStack Router) dilayani langsung dari ASSETS tanpa menyentuh DB.
   if (isRead && !isWorkerGetPath(pathname) && c.req.header('x-inertia') !== 'true') {
     return c.env.ASSETS.fetch(c.req.raw);
   }
 
-  // Rapikan trailing slash pada GET halaman.
   if (isRead && pathname !== c.req.path) {
     const search = new URL(c.req.url).search;
     return new Response(null, {
@@ -227,20 +213,26 @@ app.use('*', async (c, next) => {
   if (!isRead && method !== 'OPTIONS') {
     verifyCsrf(ctx);
 
-    // Throttle login: 15 percobaan / menit / IP (setara throttle:15,1 di Laravel).
-    if (pathname === '/login' && method === 'POST') {
+    if ((pathname === '/login' || pathname === '/api/login') && method === 'POST') {
       const wait = hitRateLimit(loginBuckets, clientIp(ctx.req), 15, 60_000);
       if (wait !== null) {
         throw new HttpError(429, `Terlalu banyak percobaan masuk. Coba lagi dalam ${wait} detik.`);
       }
     }
 
-    // Throttle scan QR: 60 pemindaian / menit / pengguna (setara throttle:kiosk-scan).
     if (pathname === '/api/attendance/scan' && method === 'POST') {
       const key = ctx.user ? `user:${ctx.user.id}` : `ip:${clientIp(ctx.req)}`;
       const wait = hitRateLimit(scanBuckets, key, 60, 60_000);
       if (wait !== null) {
         throw new HttpError(429, `Terlalu banyak pemindaian QR. Coba lagi dalam ${wait} detik.`);
+      }
+    }
+
+    if (pathname === '/api/location/verify' && method === 'POST') {
+      const key = ctx.user ? `loc:${ctx.user.id}` : `loc:${clientIp(ctx.req)}`;
+      const wait = hitRateLimit(scanBuckets, key, 30, 60_000);
+      if (wait !== null) {
+        throw new HttpError(429, `Terlalu banyak permintaan verifikasi lokasi. Coba lagi dalam ${wait} detik.`);
       }
     }
   }
@@ -260,12 +252,10 @@ function idParam(c: AppContext, name: string, notFoundMessage = 'Data tidak dite
   return n;
 }
 
-/** Guard peran untuk route mutasi (meniru middleware auth + role:...). */
-async function guard(ctx: Ctx, roles?: Role[]): Promise<void> {
-  await requireUser(ctx, roles);
+async function guard(ctx: Ctx, roles?: Role[], allowWaka = false): Promise<void> {
+  await requireUser(ctx, roles, allowWaka);
 }
 
-/** GET halaman: Inertia → JSON halaman; browser biasa → index.html SPA. */
 async function handlePage(c: AppContext): Promise<Response> {
   const ctx = c.get('ctx');
   if (!ctx.wantsInertia) {
@@ -299,70 +289,162 @@ function importTypeParam(c: AppContext): ImportType {
 }
 
 // =====================================================================
-// Publik & health
+// Publik, Health & Session SPA
 // =====================================================================
 
-app.get('/up', (c) => {
+app.get('/up', async (c) => {
   const ctx = c.get('ctx');
-  return withCookies(
-    ctx,
-    new Response(JSON.stringify({ status: 'ok', time: new Date().toISOString() }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-    }),
-  );
-});
-
-app.get('/', (c) => {
-  const ctx = c.get('ctx');
-  const target = ctx.user ? homePathForRole(ctx.user.role) : '/login';
-  return redirectResponse(ctx, target, 302);
+  try {
+    const { data, error } = await ctx.db.from('school_settings').select('id').order('id').limit(1).maybeSingle();
+    if (error) {
+      return withCookies(
+        ctx,
+        new Response(
+          JSON.stringify({
+            status: 'error',
+            db: 'error',
+            reason: error.message || 'Database error',
+          }),
+          {
+            status: 500,
+            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+          },
+        ),
+      );
+    }
+    if (!data) {
+      return withCookies(
+        ctx,
+        new Response(
+          JSON.stringify({
+            status: 'error',
+            db: 'empty',
+            reason: 'Tabel school_settings kosong atau akses ditolak RLS (pastikan pakai Secret/service_role key).',
+          }),
+          {
+            status: 500,
+            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+          },
+        ),
+      );
+    }
+    return withCookies(
+      ctx,
+      new Response(JSON.stringify({ status: 'ok', db: 'connected', time: new Date().toISOString() }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      }),
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unknown DB error';
+    return withCookies(
+      ctx,
+      new Response(JSON.stringify({ status: 'error', db: 'exception', reason: msg }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      }),
+    );
+  }
 });
 
 app.get('/school-logo', (c) => schoolLogoAction(c.get('ctx')));
 
-app.get('/login', (c) => handlePage(c));
+app.get('/api/session', async (c) => {
+  const ctx = c.get('ctx');
+  ensureCsrfCookie(ctx);
+  const props = await baseProps(ctx);
+  return jsonResponse(ctx, props, 200);
+});
+
+app.get('/api/app-release', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx);
+  return jsonResponse(ctx, buildReleasePayload(ctx.req, ctx.user), 200);
+});
+
+app.post('/api/app-release/ack', async (c) => {
+  const ctx = c.get('ctx');
+  const user = await requireUser(ctx);
+  const { data } = await readBody(ctx);
+  const version = text(data, 'version') || buildReleasePayload(ctx.req, user).version;
+  ctx.cookies.push(acknowledgeReleaseCookie(ctx.req, user, version, ctx.secure));
+  return jsonResponse(ctx, { ok: true, seenVersion: version }, 200);
+});
+
+// JSON Page Loaders untuk TanStack Router + TanStack Query
+app.get('/api/pages/*', async (c) => {
+  const ctx = c.get('ctx');
+  ensureCsrfCookie(ctx);
+  const subPath = '/' + (c.req.path.slice('/api/pages/'.length) || '');
+  const target = subPath + ctx.url.search;
+  const page = await resolvePageForPath(ctx, target, { strictAuth: true });
+  return jsonResponse(ctx, page.props, 200);
+});
+
 app.post('/login', (c) => loginAction(c.get('ctx')));
+app.post('/api/login', (c) => loginAction(c.get('ctx')));
 
 app.post('/logout', async (c) => {
   const ctx = c.get('ctx');
   await guard(ctx);
   return logoutAction(ctx);
 });
+app.post('/api/logout', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx);
+  return logoutAction(ctx);
+});
 
-// Verifikasi keluar kiosk: mengembalikan JSON 401 sendiri bila sesi tidak ada.
 app.post('/kiosk/verify-exit', (c) => verifyKioskExitAction(c.get('ctx')));
 
 app.get('/api/attendance/today', (c) => todayAttendanceAction(c.get('ctx')));
 app.post('/api/attendance/scan', (c) => scanAction(c.get('ctx')));
-app.all('/api/*', (c) => notFoundJson(c));
+app.post('/api/location/verify', (c) => verifyLocationAction(c.get('ctx')));
+app.all('/api/*', (c) => {
+  const method = c.req.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const nextUrl = new URL(c.req.url);
+    const stripped = nextUrl.pathname.slice('/api'.length) || '/';
+    if (stripped !== nextUrl.pathname) {
+      nextUrl.pathname = stripped;
+      return app.fetch(new Request(nextUrl.toString(), c.req.raw), c.env);
+    }
+  }
+  return notFoundJson(c);
+});
 
 // =====================================================================
-// Halaman (GET) — guard peran dilakukan renderPath
+// Ekspor & Fallback Inertia Legacy (SPA dilayani dari ASSETS)
 // =====================================================================
 
+app.get('/guru/export', (c) => guruExportAction(c.get('ctx')));
+app.get('/reports/export', (c) => dailyExportAction(c.get('ctx')));
+app.get('/reports/monthly/export', (c) => monthlyExportAction(c.get('ctx')));
+app.get('/cards/export-pdf', (c) => cardsPdfAction(c.get('ctx')));
+app.get('/import-template/:type', (c) => importTemplateAction(c.get('ctx'), importTypeParam(c)));
+
+app.get('/login', (c) => handlePage(c));
 app.get('/dashboard', (c) => handlePage(c));
 app.get('/guru', (c) => handlePage(c));
 app.get('/guru/schedule', (c) => handlePage(c));
-app.get('/guru/export', (c) => guruExportAction(c.get('ctx')));
+app.get('/kartu-qr-saya', (c) => handlePage(c));
 app.get('/kiosk', (c) => handlePage(c));
-
 app.get('/reports/daily', (c) => handlePage(c));
 app.get('/reports/logs', (c) => handlePage(c));
 app.get('/reports/monthly', (c) => handlePage(c));
-app.get('/reports/export', (c) => dailyExportAction(c.get('ctx')));
-app.get('/reports/monthly/export', (c) => monthlyExportAction(c.get('ctx')));
 app.get('/cards', (c) => handlePage(c));
-app.get('/cards/export-pdf', (c) => cardsPdfAction(c.get('ctx')));
-
 app.get('/students', (c) => handlePage(c));
 app.get('/teachers', (c) => handlePage(c));
 app.get('/classes', (c) => handlePage(c));
+app.get('/calendar', (c) => handlePage(c));
+app.get('/holidays', (c) => handlePage(c));
+app.get('/picket-schedules', (c) => handlePage(c));
 app.get('/teaching-schedules', (c) => handlePage(c));
+app.get('/teaching-schedules/recap', (c) => handlePage(c));
 app.get('/settings/school', (c) => handlePage(c));
 app.get('/settings/operational', (c) => handlePage(c));
 app.get('/settings/users', (c) => handlePage(c));
-app.get('/holidays', (c) => handlePage(c));
+app.get('/settings/security', (c) => handlePage(c));
 app.get('/academic-years', (c) => handlePage(c));
 app.get('/attendance-rules', (c) => handlePage(c));
 
@@ -378,19 +460,19 @@ app.post('/attendances/manual', async (c) => {
 
 app.post('/attendances/generate-absent', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin', 'piket']);
+  await guard(ctx, ['admin']);
   return generateAbsentAction(ctx);
 });
 
 app.put('/attendances/:id', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin', 'piket']);
   return updateCorrectionAction(ctx, idParam(c, 'id', 'Catatan kehadiran tidak ditemukan.'));
 });
 
 app.patch('/attendances/:id/notes', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin', 'piket']);
   return updateNotesAction(ctx, idParam(c, 'id', 'Catatan kehadiran tidak ditemukan.'));
 });
 
@@ -440,8 +522,14 @@ app.post('/teachers', async (c) => {
 
 app.put('/teachers/:id', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin'], true);
   return updateTeacherAction(ctx, idParam(c, 'id', 'Guru tidak ditemukan.'));
+});
+
+app.post('/teachers/:id/account', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin']);
+  return createTeacherAccountAction(ctx, idParam(c, 'id', 'Guru tidak ditemukan.'));
 });
 
 app.post('/teachers/:id/toggle-active', async (c) => {
@@ -485,32 +573,48 @@ app.delete('/classes/:id', async (c) => {
 });
 
 // =====================================================================
-// Jadwal mengajar
+// Jadwal mengajar & Jadwal piket
 // =====================================================================
 
 app.post('/teaching-schedules', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin'], true);
   return storeScheduleAction(ctx);
 });
 
 app.put('/teaching-schedules/:id', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin'], true);
   return updateScheduleAction(ctx, idParam(c, 'id', 'Jadwal mengajar tidak ditemukan.'));
 });
 
 app.delete('/teaching-schedules/:id', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin'], true);
   return destroyScheduleAction(ctx, idParam(c, 'id', 'Jadwal mengajar tidak ditemukan.'));
 });
 
-// =====================================================================
-// Impor Excel/CSV & template
-// =====================================================================
+app.post('/picket-schedules', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return storePicketScheduleAction(ctx);
+});
 
-app.get('/import-template/:type', (c) => importTemplateAction(c.get('ctx'), importTypeParam(c)));
+app.put('/picket-schedules/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return updatePicketScheduleAction(ctx, idParam(c, 'id', 'Jadwal piket tidak ditemukan.'));
+});
+
+app.delete('/picket-schedules/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return destroyPicketScheduleAction(ctx, idParam(c, 'id', 'Jadwal piket tidak ditemukan.'));
+});
+
+// =====================================================================
+// Impor Excel/CSV
+// =====================================================================
 
 app.post('/import-excel/:type', async (c) => {
   const ctx = c.get('ctx');
@@ -519,7 +623,7 @@ app.post('/import-excel/:type', async (c) => {
 });
 
 // =====================================================================
-// Pengaturan sekolah, pengguna, tahun ajaran, aturan jam, hari libur
+// Pengaturan, Pengguna, Tahun Ajaran, Aturan Jam, Hari Libur & Kalender
 // =====================================================================
 
 app.put('/settings/school', async (c) => {
@@ -584,14 +688,38 @@ app.delete('/attendance-rules/:id', async (c) => {
 
 app.post('/holidays', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin'], true);
   return storeHolidayAction(ctx);
+});
+
+app.put('/holidays/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return updateHolidayAction(ctx, idParam(c, 'id', 'Hari libur tidak ditemukan.'));
 });
 
 app.delete('/holidays/:id', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin']);
+  await guard(ctx, ['admin'], true);
   return destroyHolidayAction(ctx, idParam(c, 'id', 'Hari libur tidak ditemukan.'));
+});
+
+app.post('/calendar-events', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return storeCalendarEventAction(ctx);
+});
+
+app.put('/calendar-events/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return updateCalendarEventAction(ctx, idParam(c, 'id', 'Agenda kalender tidak ditemukan.'));
+});
+
+app.delete('/calendar-events/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return destroyCalendarEventAction(ctx, idParam(c, 'id', 'Agenda kalender tidak ditemukan.'));
 });
 
 // =====================================================================
@@ -606,7 +734,6 @@ app.notFound(async (c) => {
   } catch {
     ctx = undefined;
   }
-  // GET halaman tak dikenal via Inertia → arahkan ke beranda peran / login (seperti fallback renderPath).
   if (ctx && (method === 'GET' || method === 'HEAD') && ctx.wantsInertia && !ctx.url.pathname.startsWith('/api/')) {
     const page = await renderPath(ctx, ctx.url.pathname + ctx.url.search);
     return pageResponse(ctx, page);
@@ -624,12 +751,6 @@ app.onError((err, c) => {
 
   if (err instanceof HttpError) {
     const status = err.status;
-
-    // 401 non-Inertia non-API (navigasi browser biasa) → arahkan ke halaman login.
-    if (status === 401 && ctx && !ctx.wantsInertia && !ctx.url.pathname.startsWith('/api/')) {
-      return redirectResponse(ctx, '/login', 303);
-    }
-
     const errors = err.errors ?? (status === 422 ? { error: err.message } : undefined);
     const body: Record<string, unknown> = { message: err.message };
     if (errors) body.errors = errors;

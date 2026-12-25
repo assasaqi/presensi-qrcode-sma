@@ -45,6 +45,26 @@ class FakeQuery {
     this.filters.push((row) => row[col] === value);
     return this;
   }
+  neq(col: string, value: unknown): this {
+    this.filters.push((row) => row[col] !== value);
+    return this;
+  }
+  lte(col: string, value: unknown): this {
+    this.filters.push((row) => row[col] <= (value as string | number));
+    return this;
+  }
+  gte(col: string, value: unknown): this {
+    this.filters.push((row) => row[col] >= (value as string | number));
+    return this;
+  }
+  lt(col: string, value: unknown): this {
+    this.filters.push((row) => row[col] < (value as string | number));
+    return this;
+  }
+  gt(col: string, value: unknown): this {
+    this.filters.push((row) => row[col] > (value as string | number));
+    return this;
+  }
   is(col: string, value: unknown): this {
     this.filters.push((row) => (row[col] ?? null) === (value ?? null));
     return this;
@@ -150,6 +170,8 @@ const ADMIN: AuthUser = {
   kiosk_pin_hash: null,
   is_active: true,
   homeroomClassIds: [],
+  additionalTasks: [],
+  isWakaKurikulum: false,
 };
 
 const DEFAULT_RULES: Row[] = [
@@ -181,6 +203,8 @@ interface SetupOptions {
   rules?: Row[];
   holidays?: Row[];
   attendances?: Row[];
+  teaching_schedules?: Row[];
+  teacher_picket_schedules?: Row[];
 }
 
 function setup(opts: SetupOptions = {}) {
@@ -201,6 +225,8 @@ function setup(opts: SetupOptions = {}) {
   db.tables.students = opts.students ?? [{ id: 2, name: 'Ani', class_id: 10, qr_token: 'S-1', is_active: true }];
   db.tables.classes = opts.classes ?? [{ id: 10, name: 'X-1' }];
   db.tables.attendance_rules = opts.rules ?? DEFAULT_RULES.map((rule) => ({ ...rule }));
+  db.tables.teaching_schedules = opts.teaching_schedules ?? [];
+  db.tables.teacher_picket_schedules = opts.teacher_picket_schedules ?? [];
   db.tables.holidays = opts.holidays ?? [];
   db.tables.attendances = opts.attendances ?? [];
   db.tables.attendance_logs = [];
@@ -397,6 +423,26 @@ describe('processScan — check-in', () => {
     expect(res.httpStatus).toBe(200);
     expect(res.body.entityType).toBe('teacher');
     expect(res.body.entityRoleLabel).toBe('Guru Matematika');
+  });
+
+  it('guru tanpa jadwal mengajar/piket pada hari itu (jika jadwal terisi di hari lain) → 422 NO_TEACHING_SCHEDULE', async () => {
+    // 2026-12-18 adalah Jumat (day_of_week = 5), jadwal guru hanya hari Senin (1)
+    const { ctx } = setup({
+      teaching_schedules: [{ id: 1, teacher_id: 1, day_of_week: 1, mapel: 'Matematika' }],
+    });
+    const res = await processScan(ctx, 'T-1', ADMIN);
+    expect(res.httpStatus).toBe(422);
+    expect(res.body.code).toBe('NO_TEACHING_SCHEDULE');
+  });
+
+  it('guru tanpa jadwal mengajar tetap boleh scan jika punya jadwal piket hari itu', async () => {
+    const { ctx } = setup({
+      teaching_schedules: [{ id: 1, teacher_id: 1, day_of_week: 1, mapel: 'Matematika' }],
+      teacher_picket_schedules: [{ id: 1, teacher_id: 1, day_of_week: 5 }],
+    });
+    const res = await processScan(ctx, 'T-1', ADMIN);
+    expect(res.httpStatus).toBe(200);
+    expect(res.body.code).toBe('CHECK_IN_SUCCESS');
   });
 });
 

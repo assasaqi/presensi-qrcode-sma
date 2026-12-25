@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'piket' | 'wali_kelas' | 'guru';
+export type Role = 'admin' | 'piket' | 'wali_kelas' | 'guru' | 'kepala_madrasah';
 
 export type AttendanceStatus =
   | 'hadir'
@@ -21,6 +21,14 @@ export interface SchoolSettings {
   timezone: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura' | string;
   operationalDays: number[];
   scanCooldownMinutes: number;
+  picketLocationEnabled?: boolean;
+  locationLatitude?: number | null;
+  locationLongitude?: number | null;
+  locationRadiusMeters?: number;
+  recaptchaEnabled?: boolean;
+  recaptchaSiteKey?: string;
+  hasRecaptchaSecret?: boolean;
+  recaptchaActive?: boolean;
 }
 
 export interface AcademicYear {
@@ -42,6 +50,8 @@ export interface User {
   hasKioskPin?: boolean;
   isActive: boolean;
   homeroomClassIds?: number[];
+  additionalTasks?: string[];
+  isWakaKurikulum?: boolean;
 }
 
 export interface Classroom {
@@ -60,6 +70,7 @@ export interface Teacher {
   nuptk?: string;
   name: string;
   position: string;
+  additionalTasks?: string[];
   phone: string;
   qrToken: string;
   isActive: boolean;
@@ -90,9 +101,61 @@ export interface AttendanceRule {
 export interface Holiday {
   id: number;
   date: string;
+  endDate?: string;
   name: string;
   description?: string;
   isNational: boolean;
+}
+
+export type CalendarEventCategory =
+  | 'semester'
+  | 'mpls'
+  | 'asesmen'
+  | 'ujian'
+  | 'rapor'
+  | 'kegiatan';
+
+export interface CalendarEvent {
+  id: number;
+  startDate: string;
+  endDate: string;
+  title: string;
+  category: CalendarEventCategory;
+  description?: string;
+  source?: string;
+  academicYear?: string;
+}
+
+export interface PicketScheduleRow {
+  id: number;
+  teacherId: number;
+  teacherName: string;
+  teacherNip: string | null;
+  teacherActive: boolean | null;
+  dayOfWeek: number;
+  jamMasuk: string | null;
+  jamPulang: string | null;
+  kegiatan: string | null;
+}
+
+export interface TeachingScheduleRecapItem {
+  teacherId: number;
+  teacherName: string;
+  teacherNip: string | null;
+  teacherPosition: string;
+  teacherActive: boolean;
+  classes: {
+    name: string;
+    totalHours: number;
+    subjects: {
+      mapel: string;
+      hours: number;
+      days: string[];
+    }[];
+  }[];
+  totalHours: number;
+  classCount: number;
+  subjectCount: number;
 }
 
 export interface AttendanceRecord {
@@ -139,12 +202,22 @@ export interface ScanEvaluation {
   auditLog?: Omit<AttendanceLog, 'id' | 'attendanceId'>;
 }
 
+export interface AppReleaseInfo {
+  version: string;
+  seenVersion: string | null;
+  releasedAt: string;
+  title: string;
+  summary: string;
+  features: string[];
+}
+
 export interface SharedPageProps {
   auth: {
     user: User | null;
   };
   schoolSetting: SchoolSettings;
   activeAcademicYear: AcademicYear | null;
+  appRelease?: AppReleaseInfo;
   flash: {
     success?: string | null;
     error?: string | null;

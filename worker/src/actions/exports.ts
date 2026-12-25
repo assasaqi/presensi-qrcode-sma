@@ -77,7 +77,7 @@ function embeddedClassName(row: { classes?: { name: string } | { name: string }[
 
 /** GET /reports/export — laporan harian (PDF/XLSX). */
 export async function dailyExportAction(ctx: Ctx): Promise<Response> {
-  const user = await requireUser(ctx, ['admin', 'wali_kelas']);
+  const user = await requireUser(ctx, ['admin', 'piket', 'wali_kelas', 'kepala_madrasah']);
   const setting = await getSetting(ctx);
   const local = nowInTz(setting.timezone || 'Asia/Jakarta');
   const sp = ctx.url.searchParams;

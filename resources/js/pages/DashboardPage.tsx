@@ -1,4 +1,3 @@
-import { Head, usePage } from '@inertiajs/react';
 import {
   CheckCircle,
   ClockCountdown,
@@ -8,6 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { StatusTag } from '../components/StatusTag';
+import { Head, usePage } from '../lib/navigation';
 import {
   AttendanceRecord,
   Classroom,
@@ -19,6 +19,8 @@ import {
 
 interface DashboardProps extends SharedPageProps {
   today: string;
+  totalTeachers?: number;
+  totalStudents?: number;
   teachers: Teacher[];
   classes: Classroom[];
   students: Student[];
@@ -46,14 +48,14 @@ export default function DashboardPage() {
       list.filter((a) => ['sakit', 'izin', 'dinas', 'alpa'].includes(a.status)).length;
 
     return {
-      totalTeachers: teachers.length,
+      totalTeachers: props.totalTeachers ?? teachers.length,
       teachersPresent: countPresent(teacherAtt),
-      totalStudents: students.length,
+      totalStudents: props.totalStudents ?? students.length,
       studentsPresent: countPresent(studentAtt),
       lateCount: countLate(todayAttendances),
       absentCount: countAbsent(todayAttendances),
     };
-  }, [teachers, students, todayAttendances]);
+  }, [props.totalTeachers, props.totalStudents, teachers, students, todayAttendances]);
 
   const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
   const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers]);

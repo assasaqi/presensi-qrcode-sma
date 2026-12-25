@@ -1,4 +1,3 @@
-import { Head, router, usePage } from '@inertiajs/react';
 import {
   Camera,
   CameraRotate,
@@ -7,6 +6,7 @@ import {
   Clock,
   Info,
   LockKey,
+  MapPin,
   QrCode,
   SpeakerHigh,
   SpeakerSlash,
@@ -18,8 +18,12 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { useKioskShell } from '../components/AuthenticatedLayout';
 import { NativeDialog } from '../components/NativeDialog';
 import { StatusTag } from '../components/StatusTag';
+import { Head, usePage } from '../lib/navigation';
+import { queryClient } from '../lib/queryClient';
+import { usePicketLocation } from '../services/geolocation';
 import { getJson, HttpStatusError, postJson } from '../services/http';
 import { playScanSound } from '../services/sound';
+import { primeScanSpeech, speakScanFeedback, stopScanSpeech } from '../services/speech';
 import {
   AttendanceRecord,
   Classroom,
@@ -43,7 +47,16 @@ interface WakeLockSentinelLike {
 
 export default function KioskPage() {
   const { props } = usePage<KioskProps>();
-  const { teachers, classes, students, todayAttendances: initialAttendances } = props;
+  const { auth, schoolSetting, teachers, classes, students, todayAttendances: initialAttendances } = props;
+  const isPiketGeofenced =
+    auth.user?.role === 'piket' && Boolean(schoolSetting?.picketLocationEnabled);
+  const locationConfigured =
+    schoolSetting?.locationLatitude != null && schoolSetting?.locationLongitude != null;
+  const picketLocation = usePicketLocation({
+    enabled: isPiketGeofenced,
+    locationConfigured,
+    radiusMeters: schoolSetting?.locationRadiusMeters,
+  });
 
   const [todayAttendances, setTodayAttendances] = useState<AttendanceRecord[]>(initialAttendances);
   const [tokenInput, setTokenInput] = useState('');
@@ -98,10 +111,12 @@ export default function KioskPage() {
   }, []);
 
   useEffect(() => {
+    primeScanSpeech();
     registerUnlockHandler(() => setUnlockOpen(true));
     return () => {
       registerUnlockHandler(null);
       setKioskLocked(false);
+      stopScanSpeech();
       if (feedbackTimerRef.current) {
         window.clearTimeout(feedbackTimerRef.current);
       }
@@ -198,8 +213,32 @@ export default function KioskPage() {
       setScanning(true);
 
       try {
+        let coordsPayload: { latitude?: number; longitude?: number } = {};
+        if (isPiketGeofenced) {
+          const loc = picketLocation.coords
+            ? { status: picketLocation.status, coords: picketLocation.coords, errorMessage: picketLocation.errorMessage }
+            : await picketLocation.refreshLocation();
+          if (!loc || loc.status !== 'ready' || !loc.coords) {
+            const errEval: ScanEvaluation = {
+              ok: false,
+              httpStatus: 422,
+              code: 'LOCATION_REQUIRED',
+              tone: 'err',
+              headline: 'Lokasi GPS Diperlukan',
+              message: loc?.errorMessage ?? 'Pastikan Anda berada di area madrasah dengan GPS aktif.',
+            };
+            setScanResult(errEval);
+            scheduleFeedbackClear();
+            playScanSound('err', mutedRef.current);
+            speakScanFeedback(errEval, mutedRef.current);
+            return;
+          }
+          coordsPayload = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
+        }
+
         const result = await postJson<ScanEvaluation>('/api/attendance/scan', {
           qr_token: cleaned,
+          ...coordsPayload,
         });
         setScanResult(result);
         scheduleFeedbackClear();
@@ -207,13 +246,14 @@ export default function KioskPage() {
           result.tone === 'err' ? 'err' : result.tone === 'warn' ? 'warn' : 'ok',
           mutedRef.current,
         );
+        speakScanFeedback(result, mutedRef.current);
         await refreshToday();
         if (result.ok) {
-          router.flushAll();
+          await queryClient.invalidateQueries({ queryKey: ['page'] });
         }
       } catch (err) {
         const isHttp = err instanceof HttpStatusError;
-        setScanResult({
+        const errEval: ScanEvaluation = {
           ok: false,
           httpStatus: isHttp ? err.status : 500,
           code: isHttp ? `HTTP_${err.status}` : 'NETWORK_ERROR',
@@ -227,9 +267,11 @@ export default function KioskPage() {
           message: isHttp
             ? err.message
             : 'Periksa koneksi jaringan Anda lalu coba pindai ulang.',
-        });
+        };
+        setScanResult(errEval);
         scheduleFeedbackClear();
         playScanSound('err', mutedRef.current);
+        speakScanFeedback(errEval, mutedRef.current);
       } finally {
         scanningRef.current = false;
         setScanning(false);
@@ -239,7 +281,7 @@ export default function KioskPage() {
         }
       }
     },
-    [refreshToday, scheduleFeedbackClear, unlockOpen],
+    [refreshToday, scheduleFeedbackClear, unlockOpen, isPiketGeofenced, picketLocation],
   );
 
   const submitQrTokenRef = useRef(submitQrToken);
@@ -366,7 +408,7 @@ export default function KioskPage() {
     setUnlockError(null);
 
     try {
-      const res = await postJson<{ ok: boolean; message?: string }>('/kiosk/verify-exit', {
+      const res = await postJson<{ ok: boolean; message?: string }>('/api/kiosk/verify-exit', {
         credential: unlockCredential,
       });
       if (res.ok) {
@@ -409,7 +451,7 @@ export default function KioskPage() {
             <h1 className="page-title">Pemindai QR Presensi</h1>
           </div>
 
-          <div className="page-actions">
+          <div className="page-actions panel-table-actions">
             <div
               className="status-tag"
               data-tone={isOnline ? 'ok' : 'err'}
@@ -427,25 +469,27 @@ export default function KioskPage() {
 
             <button
               type="button"
-              className="btn-icon"
+              className="btn btn-sm"
               onClick={() => setMuted((m) => !m)}
               aria-label={muted ? 'Aktifkan suara beep' : 'Bisukan suara beep'}
               title={muted ? 'Suara dibisukan' : 'Suara aktif'}
             >
               <md-ripple />
-              {muted ? <SpeakerSlash size={18} className="icon-amber" /> : <SpeakerHigh size={18} className="icon-violet" />}
+              {muted ? <SpeakerSlash size={16} className="icon-amber" aria-hidden="true" /> : <SpeakerHigh size={16} className="icon-violet" aria-hidden="true" />}
+              <span>{muted ? 'Suara Mati' : 'Suara'}</span>
             </button>
 
             {!kioskLocked && (
               <button
                 type="button"
-                className="btn btn-tonal btn-icon-only"
+                className="btn btn-tonal btn-sm"
                 onClick={() => void handleLockKiosk()}
                 aria-label="Kunci Pemindai QR"
                 title="Kunci Pemindai QR"
               >
                 <md-ripple />
-                <LockKey size={18} className="icon-amber" aria-hidden="true" />
+                <LockKey size={16} className="icon-amber" aria-hidden="true" />
+                <span>Kunci</span>
               </button>
             )}
           </div>
@@ -455,6 +499,31 @@ export default function KioskPage() {
           <div className="feedback-card" data-tone="err" role="alert">
             <WifiSlash size={20} weight="fill" aria-hidden="true" />
             <span>Koneksi jaringan terputus. Pemindaian tidak dapat disimpan sampai jaringan kembali pulih.</span>
+          </div>
+        )}
+
+        {isPiketGeofenced && (
+          <div
+            className="feedback-card"
+            data-tone={picketLocation.status === 'ready' ? 'ok' : picketLocation.status === 'checking' ? 'info' : 'warn'}
+            role="status"
+          >
+            <MapPin size={20} weight="fill" aria-hidden="true" />
+            <span>
+              {picketLocation.status === 'ready'
+                ? `Lokasi terverifikasi (${picketLocation.distanceMeters ?? 0} m dari madrasah).`
+                : picketLocation.status === 'checking'
+                  ? 'Memeriksa koordinat GPS madrasah...'
+                  : picketLocation.errorMessage || 'Menunggu verifikasi lokasi GPS.'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ marginInlineStart: 'auto' }}
+              onClick={() => void picketLocation.refreshLocation()}
+            >
+              Perbarui GPS
+            </button>
           </div>
         )}
 
@@ -526,7 +595,7 @@ export default function KioskPage() {
                 />
                 <button
                   type="submit"
-                  className="kiosk-token-submit"
+                  className="btn btn-primary kiosk-token-submit"
                   disabled={scanning || !tokenInput.trim() || !isOnline}
                   aria-label={scanning ? 'Memproses token' : 'Pindai Token'}
                   title={scanning ? 'Memproses...' : 'Pindai Token'}

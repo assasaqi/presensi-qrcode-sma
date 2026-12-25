@@ -148,7 +148,7 @@ async function findSchedule(ctx: Ctx, id: number): Promise<TeachingScheduleRow> 
 
 /** POST /teaching-schedules */
 export async function storeScheduleAction(ctx: Ctx): Promise<Response> {
-  await requireUser(ctx, ['admin']);
+  await requireUser(ctx, ['admin'], true);
   const { data } = await readBody(ctx);
   const input = await validateScheduleInput(ctx, data);
   await ensureNoConflicts(ctx, input, null);
@@ -169,7 +169,7 @@ export async function storeScheduleAction(ctx: Ctx): Promise<Response> {
 
 /** PUT /teaching-schedules/:id */
 export async function updateScheduleAction(ctx: Ctx, scheduleId: number): Promise<Response> {
-  await requireUser(ctx, ['admin']);
+  await requireUser(ctx, ['admin'], true);
   await findSchedule(ctx, scheduleId);
   const { data } = await readBody(ctx);
   const input = await validateScheduleInput(ctx, data);
@@ -192,7 +192,7 @@ export async function updateScheduleAction(ctx: Ctx, scheduleId: number): Promis
 
 /** DELETE /teaching-schedules/:id */
 export async function destroyScheduleAction(ctx: Ctx, scheduleId: number): Promise<Response> {
-  await requireUser(ctx, ['admin']);
+  await requireUser(ctx, ['admin'], true);
   await findSchedule(ctx, scheduleId);
   const { error } = await ctx.db.from('teaching_schedules').delete().eq('id', scheduleId);
   if (error) throw new Error(error.message);

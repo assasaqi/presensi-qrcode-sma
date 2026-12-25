@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { describe, expect, it } from 'vitest';
 import { hashSecret, verifySecret } from './crypto';
 
@@ -7,6 +8,13 @@ describe('hashSecret / verifySecret', () => {
     expect(hash).toMatch(/^pbkdf2\$1000\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/);
     expect(await verifySecret('Rahasia123!', hash)).toBe(true);
     expect(await verifySecret('Salah123!', hash)).toBe(false);
+  });
+
+  it('memverifikasi hash bcrypt Laravel ($2y$)', async () => {
+    const bHash = await bcrypt.hash('PasswordLama!123', 4);
+    const laravelHash = `$2y$${bHash.slice(4)}`;
+    expect(await verifySecret('PasswordLama!123', laravelHash)).toBe(true);
+    expect(await verifySecret('Salah', laravelHash)).toBe(false);
   });
 
   it('menolak nilai tersimpan yang tidak valid', async () => {

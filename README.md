@@ -1,96 +1,73 @@
-# PresensiQR — React SPA + Backend Hono + PostgreSQL Laragon (Lokal)
+# PresensiQR — TanStack Router + TanStack Query + Hono (Cloudflare Workers + Supabase)
 
-Project ini sebelumnya disiapkan untuk deploy ke **Cloudflare Workers + Supabase**. Setup Supabase dan Cloudflare (migrasi SQL Supabase, `wrangler.jsonc`, `.dev.vars.example`, dependensi `@supabase/supabase-js`, `wrangler`, `@cloudflare/workers-types`, serta image Docker Supabase) **sudah dihapus**.
+Aplikasi presensi sekolah berbasis **QR Code** yang dimigrasikan ke **React 19 + TanStack Router + TanStack Query** di frontend, dengan backend **Hono** di **Cloudflare Workers** dan database/storage **Supabase** (serta mode fallback lokal PostgreSQL Laragon lewat `server/index.ts`).
 
-Sekarang project berjalan penuh secara lokal: backend Hono (`worker/src`) dijalankan di Node lewat `server/index.ts` dan tersambung ke **PostgreSQL Laragon** (database `presensiqr`).
+---
 
-## Isi project
+## Fitur Utama (Selaras v1.3.5)
 
-| Bagian | Status |
-|---|---|
-| `resources/js/` | Frontend React 19 (halaman, komponen, styles, services) + shim `@inertiajs/react` lokal (`resources/js/lib/inertia.tsx`) |
-| `public/` | `_headers` (header keamanan & cache) |
-| `server/` | Server lokal Node: `index.ts` (menjalankan backend Hono via `@hono/node-server`), `local-db.ts` (adapter query gaya Supabase di atas `pg` + penyimpanan logo lokal), `assets.ts` (penyaji `dist/client` + fallback SPA) |
-| `worker/src/` | Kode backend Hono (router, aksi, halaman, ekspor PDF/XLSX, scan QR) yang dipakai server lokal |
-| `database/schema.sql` | Skema PostgreSQL untuk Laragon (12 tabel, index, constraint, trigger `updated_at`; tanpa RLS/bucket Supabase) |
-| `database/setup-local.mjs` | Script pembuat database `presensiqr` + penerap skema + seed awal (idempotent) |
-| `worker/tests/`, `tsconfig.worker.json` | `tsconfig.worker.json` meng-typecheck `worker/src` (`npm run typecheck`); `worker/tests/` adalah arsip test Worker lama (tidak aktif) |
-| `index.html`, `vite.config.ts`, `tsconfig*.json`, `package.json` | Konfigurasi build frontend |
+- **TanStack Router + TanStack Query:** Navigasi SPA instan dengan *route guards* berbasis peran, *intent preloading*, dan cache/invalidasi query otomatis.
+- **Kiosk QR Real-time:** Pemindaian kamera (`html5-qrcode`) & USB scanner, audio umpan balik + suara Bahasa Indonesia, lock mode PIN, serta **Geofencing GPS** untuk Petugas Piket.
+- **Peran & Hak Akses Lengkap:** `admin` (Super Admin), `piket` (Petugas Piket), `wali_kelas`, `guru`, `kepala_madrasah` (pemantauan read-only), serta tugas tambahan **Waka Kurikulum**.
+- **Kalender Pendidikan & Hari Libur:** Kalender tahunan Kemenag, agenda kalender (`calendar_events`), dan hari libur rentang tanggal (`holidays.end_date`).
+- **Jadwal Mengajar, Rekap Jam, & Jadwal Piket:** Pengelolaan jadwal dengan deteksi bentrok, rekap jam mengajar per guru/kelas, dan jadwal piket mingguan.
+- **Kartu QR & Ekspor Laporan:** Kartu QR Guru (`/kartu-qr-saya`) dan Kartu QR Siswa/Guru (`/cards`) dengan unduh JPG (Canvas client-side) & PDF, plus ekspor PDF/XLSX harian dan bulanan.
+- **Keamanan & Rilis:** Google reCAPTCHA v2 opsional di halaman login, CSRF double-submit cookie, security headers CSP, dan dialog pembaruan versi (`AppUpdateDialog`).
+- **Cron Otomatis:** Cloudflare Workers `scheduled()` tiap jam untuk menjalankan *Generate Alpa* pada pukul 17:00 sesuai zona waktu sekolah.
 
-## Menjalankan project secara lokal
+---
 
-Prasyarat: PostgreSQL Laragon berjalan di `127.0.0.1:5432`, Node.js terpasang, dan dependensi sudah diinstal (`npm install`).
+## Setup & Deploy ke Supabase + Cloudflare Workers
 
-```bash
-npm run db:local   # sekali / saat ingin reset skema + seed (aman diulang)
-npm run build      # build frontend ke dist/client (ulangi setelah ubah frontend)
-npm start          # jalankan server lokal: http://127.0.0.1:8787
+### 1. Siapkan Database & Storage di Supabase
+Jalankan dua skrip SQL berikut secara berurutan di **Supabase SQL Editor**:
+1. [`database/schema.sql`](database/schema.sql) — membuat/memperbarui 14 tabel, index, constraint, dan trigger `updated_at`.
+2. [`database/supabase-setup.sql`](database/supabase-setup.sql) — mengaktifkan RLS ketat, membuat bucket privat `school-logos`, dan mengisi data awal (pengaturan sekolah, aturan jam, kaldik Kemenag).
+
+> Untuk membuat akun Super Admin pertama pada database Supabase baru, jalankan `npm run db:local` di lokal atau insert baris ke tabel `public.users` dengan hash PBKDF2 (`pbkdf2$50000$...`).
+
+### 2. Konfigurasi Secret & Uji Lokal Worker
+Salin `.dev.vars.example` menjadi `.dev.vars` dan isi kredensial Supabase:
+```env
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SECRET_KEY=your-supabase-service-role-or-secret-key
 ```
 
-Buka `http://127.0.0.1:8787` di browser, lalu login dengan akun default di bawah.
-
-- `npm run dev` (Vite di `http://127.0.0.1:5173`) sudah mem-proxy request `X-Inertia` dan semua mutasi ke backend `http://127.0.0.1:8787`; jalankan `npm start` di terminal lain. Navigasi GET biasa tetap dilayani Vite (HTML + HMR).
-- Logo sekolah yang diunggah disimpan di folder `storage/school-logos/` (dibuat otomatis, tidak ikut git).
-- Konfigurasi server lokal lewat env (opsional): `PORT` (default `8787`), `HOST` (default `127.0.0.1`), `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `LOCAL_STORAGE_DIR`.
-
-## Database lokal (Laragon)
-
-Prasyarat: PostgreSQL Laragon berjalan di `127.0.0.1:5432` (user `postgres`).
-
+Build frontend dan uji dengan Wrangler:
 ```bash
-npm run db:local
+npm install
+npm run build
+npm run dev:worker
 ```
 
-Script akan:
+### 3. Deploy ke Cloudflare Workers
+Set secret produksi pada Wrangler lalu deploy:
+```bash
+npx wrangler secret put SUPABASE_URL
+npx wrangler secret put SUPABASE_SECRET_KEY
+npm run deploy
+```
 
-1. Membuat database `presensiqr` bila belum ada.
-2. Menerapkan `database/schema.sql` (idempotent — aman dijalankan ulang):
-   - `school_settings`, `academic_years`, `teachers`, `users`, `classes`, `students`
-   - `attendance_rules`, `holidays`, `attendances`, `attendance_logs`, `teaching_schedules`, `sessions`
-   - index, constraint, trigger `updated_at`.
-3. Mengisi data awal (hanya bila belum ada):
-   - Pengaturan sekolah `Sekolah PresensiQR`, timezone `Asia/Jakarta`, hari operasional Senin–Jumat, cooldown scan 5 menit.
-   - Tahun ajaran aktif sesuai tanggal hari ini (Juli–Desember → ganjil, Januari–Juni → genap).
-   - 4 aturan jam presensi default (siswa & guru, hari umum & Jumat).
-   - Akun Super Admin default.
+---
 
-Koneksi default (bisa diubah lewat env `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PSQL_BIN`):
+## Mode Lokal PostgreSQL (Laragon)
 
-| | |
-|---|---|
-| Host / Port | `127.0.0.1:5432` |
-| Database | `presensiqr` |
-| User / Password | `postgres` / `root` |
+Server Node lokal (`server/index.ts`) tetap tersedia sebagai fallback saat menjalankan dengan database PostgreSQL lokal:
+```bash
+npm run db:local   # inisialisasi DB lokal presensiqr
+npm run build      # build frontend ke dist/client
+npm start          # jalankan di http://127.0.0.1:8787
+```
 
-### Akun default hasil seed
+---
 
-| | |
-|---|---|
-| Username | `50202062186002` |
-| Password | `GantiPasswordSegera!123` |
-| PIN Kiosk | `482910` |
-
-> **Segera ganti kata sandi dan PIN** melalui **Pengaturan → Pengguna** setelah login pertama.
-
-Hash password/PIN memakai format yang sama dengan backend (`pbkdf2$50000$salt$hash`, PBKDF2-SHA256 50.000 iterasi, 32 byte).
-
-Alternatif manual tanpa script: buat database `presensiqr` di pgAdmin/psql, lalu jalankan file `database/schema.sql`.
-
-## Perintah npm
+## Perintah `npm`
 
 | Perintah | Fungsi |
 |---|---|
-| `npm start` | Jalankan backend + frontend lokal di `http://127.0.0.1:8787` (butuh `npm run build` sekali dan database Laragon aktif) |
-| `npm run dev` | Jalankan Vite dev server di `http://127.0.0.1:5173` |
-| `npm run build` | Typecheck + build frontend ke `dist/client` |
-| `npm run preview` | Pratinjau hasil build |
-| `npm run typecheck` | Typecheck frontend + backend (`tsc -b` + `tsconfig.worker.json`) |
-| `npm test` | Unit test frontend (Vitest) |
-| `npm run db:local` | Buat/terapkan database `presensiqr` + seed awal di PostgreSQL Laragon |
-
-## Catatan
-
-- `npm start` menjalankan `server/index.ts` dengan `tsx`: request diteruskan ke aplikasi Hono di `worker/src/index.ts` (dengan `env.LOCAL_DB` sebagai pengganti Supabase dan `env.ASSETS` menyajikan `dist/client`). Cron generate Alpa otomatis (Cloudflare scheduled) tidak berjalan di server lokal; gunakan tombol **Generate Alpa** / `POST /attendances/generate-absent` dari halaman laporan.
-- `worker/src/` sekarang ikut di-typecheck lewat `npm run typecheck` (`tsc -b && tsc -p tsconfig.worker.json`); tipe global Cloudflare yang dipakai sudah dideklarasikan ulang di `worker/src/shims.d.ts`.
-- Server lokal (`server/index.ts`) memasang header keamanan (CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy) yang sama dengan `public/_headers` untuk semua respons.
-- `worker/tests/` adalah arsip test Worker lama dan tidak aktif; test aktif ada di `worker/src/*.test.ts` (scan QR, crypto) dan `resources/js/**/*.test.ts`.
+| `npm run dev` | Menjalankan Vite dev server (`http://127.0.0.1:5173`, mem-proxy `/api/*` ke `127.0.0.1:8787`) |
+| `npm run dev:worker` | Menjalankan Cloudflare Worker lokal (`wrangler dev`) |
+| `npm run build` | Typecheck + build SPA TanStack ke `dist/client` |
+| `npm run deploy` | Build + deploy Worker & static assets ke Cloudflare (`wrangler deploy`) |
+| `npm run typecheck` | Typecheck frontend (`tsconfig.app.json`) + Worker (`tsconfig.worker.json`) |
+| `npm test` | Menjalankan seluruh unit test Vitest |

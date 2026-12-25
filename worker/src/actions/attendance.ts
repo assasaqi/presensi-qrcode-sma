@@ -1,17 +1,46 @@
 import { generateForDate } from '../alpa';
 import { getSetting, jsonResponse, requireUser, type Ctx } from '../context';
+import { findHolidayOnDate } from '../holiday';
+import { distanceMetersTo, hasConfiguredLocation, verifyActorLocation } from '../location';
+import { getTodayAttendances } from '../pages/kiosk';
+import { operationalDays } from '../pages/shared';
 import { serializeAttendance } from '../serialize';
 import { processScan } from '../scan';
-import { nowInTz, parseIsoDate } from '../time';
-import type { AttendanceRow, StudentRow, TeacherRow } from '../types';
+import { isoDayFromDate, nowInTz, parseIsoDate } from '../time';
+import type { AttendanceRow, SchoolSettingRow, StudentRow, TeacherRow } from '../types';
 import { failure, intOrNull, readBody, text } from '../validate';
-import { getTodayAttendances } from '../pages/kiosk';
 import { flashError, flashSuccess, flashWarning, respondBack } from './respond';
 
 const MAX_TEXT_BYTES = (s: string) => s.length; // panjang karakter (cukup untuk validasi max)
 
 function validDate(value: string): boolean {
   return parseIsoDate(value) !== null;
+}
+
+/** Aksi laporan harian hanya boleh dilakukan pada hari masuk berjalan (bukan hari libur/lewat). */
+async function assertActiveSchoolDayAction(
+  ctx: Ctx,
+  setting: SchoolSettingRow,
+  targetDate: string,
+  today: string,
+  field = 'attendance',
+): Promise<void> {
+  if (targetDate !== today) {
+    const msg =
+      targetDate < today
+        ? 'Tombol aksi dinonaktifkan karena tanggal sudah lewat.'
+        : 'Tombol aksi hanya aktif pada hari masuk berjalan.';
+    failure({ [field]: msg }, msg);
+  }
+  const holiday = await findHolidayOnDate(ctx.db, targetDate);
+  if (holiday) {
+    const msg = `Tidak dapat mengubah kehadiran pada hari libur (${holiday.name}).`;
+    failure({ [field]: msg }, msg);
+  }
+  if (!operationalDays(setting).includes(isoDayFromDate(targetDate))) {
+    const msg = 'Tidak dapat mengubah kehadiran pada hari non-operasional.';
+    failure({ [field]: msg }, msg);
+  }
 }
 
 /** POST /attendances/manual */
@@ -48,11 +77,11 @@ export async function storeManualAction(ctx: Ctx): Promise<Response> {
       failure({ status: 'Wali kelas hanya berwenang menginput status Sakit atau Izin.' }, 'Wali kelas hanya berwenang menginput status Sakit atau Izin.');
     }
   }
-  if (user.role === 'piket' && date !== today) {
-    failure({ date: 'Petugas piket hanya dapat menginput ketidakhadiran untuk hari berjalan.' }, 'Petugas piket hanya dapat menginput ketidakhadiran untuk hari berjalan.');
-  }
   if (status === 'dinas' && attendableType !== 'teacher') {
     failure({ status: 'Status Dinas Luar hanya berlaku untuk Guru.' });
+  }
+  if (user.role !== 'wali_kelas') {
+    await assertActiveSchoolDayAction(ctx, setting, date, today, 'date');
   }
 
   let entity: { id: number; name: string; is_active: boolean; class_id?: number };
@@ -132,10 +161,14 @@ export async function storeManualAction(ctx: Ctx): Promise<Response> {
 /** PUT /attendances/:id */
 export async function updateCorrectionAction(ctx: Ctx, attendanceId: number): Promise<Response> {
   const user = ctx.user!;
+  const setting = await getSetting(ctx);
+  const today = nowInTz(setting.timezone).date;
   const { data: row, error } = await ctx.db.from('attendances').select('*').eq('id', attendanceId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!row) failure({ attendance: 'Catatan kehadiran tidak ditemukan.' }, 'Catatan kehadiran tidak ditemukan.');
   const attendance = row as AttendanceRow;
+
+  await assertActiveSchoolDayAction(ctx, setting, attendance.date, today, 'attendance');
 
   const { data } = await readBody(ctx);
   const status = text(data, 'status');
@@ -203,10 +236,14 @@ export async function updateCorrectionAction(ctx: Ctx, attendanceId: number): Pr
 /** PATCH /attendances/:id/notes */
 export async function updateNotesAction(ctx: Ctx, attendanceId: number): Promise<Response> {
   const user = ctx.user!;
+  const setting = await getSetting(ctx);
+  const today = nowInTz(setting.timezone).date;
   const { data: row, error } = await ctx.db.from('attendances').select('*').eq('id', attendanceId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!row) failure({ attendance: 'Catatan kehadiran tidak ditemukan.' }, 'Catatan kehadiran tidak ditemukan.');
   const attendance = row as AttendanceRow;
+
+  await assertActiveSchoolDayAction(ctx, setting, attendance.date, today, 'notes');
 
   const { data } = await readBody(ctx);
   const notes = text(data, 'notes');
@@ -256,9 +293,7 @@ export async function generateAbsentAction(ctx: Ctx): Promise<Response> {
   if (Object.keys(errors).length > 0) failure(errors);
 
   const targetDate = rawDate || today;
-  if (user.role === 'piket' && targetDate !== today) {
-    failure({ date: 'Petugas piket hanya dapat menutup buku harian untuk tanggal hari ini.' }, 'Petugas piket hanya dapat menutup buku harian untuk tanggal hari ini.');
-  }
+  await assertActiveSchoolDayAction(ctx, setting, targetDate, today, 'date');
 
   const result = await generateForDate(ctx.env, targetDate, user.id);
   if (result.skipped) {
@@ -281,8 +316,75 @@ export async function scanAction(ctx: Ctx): Promise<Response> {
   if (Object.keys(errors).length > 0) {
     return jsonResponse(ctx, { message: Object.values(errors)[0], errors }, 422);
   }
+
+  const setting = await getSetting(ctx);
+  const locErr = verifyActorLocation(setting, user, data.latitude, data.longitude);
+  if (locErr) {
+    const headline =
+      locErr.code === 'LOCATION_NOT_CONFIGURED'
+        ? 'Lokasi Madrasah Belum Diatur'
+        : locErr.code === 'LOCATION_OUT_OF_RANGE'
+          ? 'Lokasi Di Luar Area Madrasah'
+          : 'Lokasi GPS Diperlukan';
+    return jsonResponse(
+      ctx,
+      {
+        ok: false,
+        httpStatus: 422,
+        code: locErr.code,
+        tone: 'err',
+        headline,
+        message: locErr.message,
+        scanTime: nowInTz(setting.timezone).time,
+      },
+      422,
+    );
+  }
+
   const result = await processScan(ctx, token, user);
   return jsonResponse(ctx, result.body, result.httpStatus);
+}
+
+/** POST /api/location/verify */
+export async function verifyLocationAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin', 'piket']);
+  const { data } = await readBody(ctx);
+  const lat = typeof data.latitude === 'number' ? data.latitude : Number(data.latitude);
+  const lng = typeof data.longitude === 'number' ? data.longitude : Number(data.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return jsonResponse(ctx, { message: 'Koordinat lokasi tidak valid.', errors: { latitude: 'Koordinat tidak valid.' } }, 422);
+  }
+
+  const setting = await getSetting(ctx);
+  const radius = Math.max(10, Number(setting.location_radius_meters) || 100);
+  if (!hasConfiguredLocation(setting)) {
+    return jsonResponse(ctx, {
+      ok: false,
+      status: 'not_configured',
+      distanceMeters: null,
+      radiusMeters: radius,
+      message: 'Lokasi madrasah belum dikonfigurasi. Hubungi Super Admin untuk mengatur koordinat lokasi di Pengaturan.',
+    });
+  }
+
+  const distance = Math.round(distanceMetersTo(setting, lat, lng) ?? 0);
+  if (distance > radius) {
+    return jsonResponse(ctx, {
+      ok: false,
+      status: 'out_of_range',
+      distanceMeters: distance,
+      radiusMeters: radius,
+      message: `Lokasi Anda berada ${distance} m dari titik madrasah (batas radius ${radius} m). Petugas Piket hanya dapat mencatat presensi di area madrasah.`,
+    });
+  }
+
+  return jsonResponse(ctx, {
+    ok: true,
+    status: 'ready',
+    distanceMeters: distance,
+    radiusMeters: radius,
+    message: null,
+  });
 }
 
 /** GET /api/attendance/today */

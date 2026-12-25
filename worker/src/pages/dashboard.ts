@@ -1,5 +1,6 @@
 import { activeAcademicYearRow, getSetting, type Ctx } from '../context';
 import { selectAll } from '../db';
+import { findHolidayOnDate } from '../holiday';
 import {
   serializeAttendance,
   serializeHoliday,
@@ -8,7 +9,7 @@ import {
   serializeTeacher,
 } from '../serialize';
 import { nowInTz } from '../time';
-import type { AttendanceRow, AttendanceRuleRow, HolidayRow, StudentRow, TeacherRow } from '../types';
+import type { AttendanceRow, AttendanceRuleRow, StudentRow, TeacherRow } from '../types';
 import { baseProps, loadTeachers, mapClass, type ClassWithTeacher } from './shared';
 
 export async function renderDashboard(ctx: Ctx): Promise<Record<string, unknown>> {
@@ -58,17 +59,19 @@ export async function renderDashboard(ctx: Ctx): Promise<Record<string, unknown>
   const { data: rulesData } = await ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week');
   const rules = (rulesData ?? []) as AttendanceRuleRow[];
 
-  const { data: holiday } = await ctx.db.from('holidays').select('*').eq('date', today).maybeSingle();
+  const holiday = await findHolidayOnDate(ctx.db, today);
 
   const base = await baseProps(ctx);
   return {
     ...base,
     today,
+    totalTeachers: teachers.length,
+    totalStudents: students.length,
     teachers: teachers.map((t) => serializeTeacher(t, false)),
     classes: classes.map((c) => mapClass(c)),
     students: students.map((s) => serializeStudent(s, false)),
     todayAttendances: attendances.map(serializeAttendance),
     rules: rules.map(serializeRule),
-    todayHoliday: holiday ? serializeHoliday(holiday as HolidayRow) : null,
+    todayHoliday: holiday ? serializeHoliday(holiday) : null,
   };
 }

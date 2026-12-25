@@ -39,7 +39,7 @@ export interface QueryResult<T = unknown> {
   error: QueryError | null;
 }
 
-type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is';
+type FilterOp = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'is' | 'not_is';
 type Action = 'select' | 'insert' | 'update' | 'delete' | 'upsert';
 type Mode = 'many' | 'single' | 'maybeSingle';
 
@@ -291,6 +291,11 @@ export class LocalQuery implements PromiseLike<QueryResult> {
   in(col: string, values: unknown[]): this {
     return this.addFilter({ col, op: 'in', value: values });
   }
+  not(col: string, op: string, value: unknown): this {
+    if (op === 'is') return this.addFilter({ col, op: 'not_is', value });
+    if (op === 'eq') return this.addFilter({ col, op: 'neq', value });
+    throw new Error(`Operator .not('${op}') belum didukung local-db.`);
+  }
 
   order(col: string, options: { ascending?: boolean; nullsFirst?: boolean } = {}): this {
     this.orders.push({
@@ -365,6 +370,13 @@ export class LocalQuery implements PromiseLike<QueryResult> {
           if (filter.value === false) return `${col} is false`;
           params.push(filter.value);
           return `${col} is not distinct from $${params.length}`;
+        }
+        case 'not_is': {
+          if (filter.value === null || filter.value === undefined) return `${col} is not null`;
+          if (filter.value === true) return `${col} is not true`;
+          if (filter.value === false) return `${col} is not false`;
+          params.push(filter.value);
+          return `${col} is distinct from $${params.length}`;
         }
         case 'in': {
           const values = Array.isArray(filter.value) ? filter.value : [];

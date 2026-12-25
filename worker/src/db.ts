@@ -1,20 +1,46 @@
+import { createClient } from '@supabase/supabase-js';
 import type { Env } from './types';
 
 /**
- * Klien database disuntikkan lewat `env.LOCAL_DB` oleh server Node lokal
- * (`server/index.ts` → `server/local-db.ts`) yang terhubung ke PostgreSQL Laragon.
- *
- * Tipe `Db` dibuat longgar agar kode backend tidak bergantung pada
- * `@supabase/supabase-js`; permukaan API yang dipakai tetap gaya query builder
- * Supabase (`from().select().eq()...`).
+ * Klien database abstrak (kompatibel `@supabase/supabase-js` & `server/local-db.ts`).
+ * - Di Cloudflare Workers / Supabase: menggunakan `createClient(SUPABASE_URL, SUPABASE_SECRET_KEY)`
+ *   dengan cache per pasangan (url, key) per isolate.
+ * - Di mode lokal Node/Laragon (`npm start`): menggunakan `env.LOCAL_DB`.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Db = any;
 
+const clientCache = new Map<string, Db>();
+
+function cleanSecret(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 export function getDb(env: Env): Db {
-  const local = (env as unknown as { LOCAL_DB?: Db }).LOCAL_DB;
+  const local = env.LOCAL_DB;
   if (local) return local;
-  throw new Error('Database lokal belum dikonfigurasi (env.LOCAL_DB tidak tersedia). Jalankan lewat server lokal: npm start');
+
+  const url = cleanSecret(env.SUPABASE_URL);
+  const key = cleanSecret(env.SUPABASE_SECRET_KEY) || cleanSecret(env.SUPABASE_SERVICE_ROLE_KEY);
+  if (!url || !key) {
+    throw new Error(
+      'Konfigurasi database belum tersedia. Set SUPABASE_URL dan SUPABASE_SECRET_KEY (atau jalankan mode lokal via npm start).',
+    );
+  }
+
+  const cacheKey = `${url}::${key}`;
+  let client = clientCache.get(cacheKey);
+  if (!client) {
+    client = createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+    clientCache.set(cacheKey, client);
+  }
+  return client;
 }
 
 export class DbError extends Error {

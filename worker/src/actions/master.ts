@@ -1,9 +1,19 @@
-import { getSetting, HttpError, requireUser, type Ctx } from '../context';
+import {
+  activeAcademicYearRow,
+  getSetting,
+  hasWakaTask,
+  HttpError,
+  parseAdditionalTasks,
+  requireUser,
+  type Ctx,
+} from '../context';
 import { hashSecret } from '../crypto';
 import { LOGO_BUCKET } from '../export/logo';
+import { stripInactiveSuffix } from '../serialize';
 import type {
   AcademicYearRow,
   AttendanceRuleRow,
+  CalendarEventRow,
   HolidayRow,
   Role,
   StudentRow,
@@ -17,6 +27,7 @@ import {
   has,
   intOrNull,
   isHHmm,
+  numOrNull,
   rawText,
   readBody,
   text,
@@ -26,7 +37,7 @@ import {
 import { removeStoredLogo } from './exports';
 import { flashError, flashSuccess } from './respond';
 
-const ROLES: Role[] = ['admin', 'piket', 'wali_kelas', 'guru'];
+const ROLES: Role[] = ['admin', 'piket', 'wali_kelas', 'guru', 'kepala_madrasah'];
 const NOW = () => new Date().toISOString();
 
 async function findRow<T>(ctx: Ctx, table: string, id: number, label: string): Promise<T> {
@@ -57,7 +68,11 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
   const updates: Record<string, unknown> = {};
 
   const section = text(data, 'section');
-  if (has(data, 'section') && section !== '' && section !== 'profile' && section !== 'operational') {
+  if (
+    has(data, 'section') &&
+    section !== '' &&
+    !['profile', 'operational', 'location', 'recaptcha'].includes(section)
+  ) {
     errors.section = 'Bagian pengaturan tidak valid.';
   }
 
@@ -120,6 +135,80 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
       updates.scan_cooldown_minutes = n;
     }
   }
+  if (has(data, 'picket_location_enabled')) {
+    updates.picket_location_enabled = boolOr(data.picket_location_enabled, false);
+  }
+  if (has(data, 'location_latitude')) {
+    const rawLat = text(data, 'location_latitude');
+    if (rawLat === '') {
+      updates.location_latitude = null;
+    } else {
+      const lat = numOrNull(rawLat);
+      if (lat === null || lat < -90 || lat > 90) {
+        errors.location_latitude = 'Garis lintang harus di antara -90 hingga 90.';
+      } else {
+        updates.location_latitude = Math.round(lat * 1e7) / 1e7;
+      }
+    }
+  }
+  if (has(data, 'location_longitude')) {
+    const rawLng = text(data, 'location_longitude');
+    if (rawLng === '') {
+      updates.location_longitude = null;
+    } else {
+      const lng = numOrNull(rawLng);
+      if (lng === null || lng < -180 || lng > 180) {
+        errors.location_longitude = 'Garis bujur harus di antara -180 hingga 180.';
+      } else {
+        updates.location_longitude = Math.round(lng * 1e7) / 1e7;
+      }
+    }
+  }
+  if (has(data, 'location_radius_meters')) {
+    const radius = intOrNull(data.location_radius_meters);
+    if (radius === null || radius < 10 || radius > 5000) {
+      errors.location_radius_meters = 'Radius lokasi harus antara 10 sampai 5000 meter.';
+    } else {
+      updates.location_radius_meters = radius;
+    }
+  }
+  if (has(data, 'recaptcha_enabled')) {
+    updates.recaptcha_enabled = boolOr(data.recaptcha_enabled, false);
+  }
+  if (has(data, 'recaptcha_site_key')) {
+    const sk = text(data, 'recaptcha_site_key');
+    if (sk.length > 255) errors.recaptcha_site_key = 'Site Key maksimal 255 karakter.';
+    else updates.recaptcha_site_key = sk === '' ? null : sk;
+  }
+  if (has(data, 'recaptcha_secret_key')) {
+    const sec = text(data, 'recaptcha_secret_key');
+    if (sec.length > 255) errors.recaptcha_secret_key = 'Secret Key maksimal 255 karakter.';
+    else if (sec !== '') updates.recaptcha_secret_key = sec;
+  }
+
+  const nextLocEnabled = has(updates, 'picket_location_enabled')
+    ? Boolean(updates.picket_location_enabled)
+    : Boolean(setting.picket_location_enabled);
+  const nextLat = has(updates, 'location_latitude') ? updates.location_latitude : setting.location_latitude;
+  const nextLng = has(updates, 'location_longitude') ? updates.location_longitude : setting.location_longitude;
+  if (nextLocEnabled && (nextLat === null || nextLat === undefined || nextLng === null || nextLng === undefined)) {
+    errors.location_latitude =
+      'Koordinat lintang dan bujur madrasah wajib diisi saat validasi lokasi Petugas Piket diaktifkan.';
+  }
+
+  const nextRecaptchaEnabled = has(updates, 'recaptcha_enabled')
+    ? Boolean(updates.recaptcha_enabled)
+    : Boolean(setting.recaptcha_enabled);
+  const nextSiteKey = has(updates, 'recaptcha_site_key')
+    ? (updates.recaptcha_site_key as string | null)
+    : (setting.recaptcha_site_key ?? null);
+  const nextSecretKey = has(updates, 'recaptcha_secret_key')
+    ? (updates.recaptcha_secret_key as string | null)
+    : (setting.recaptcha_secret_key ?? null);
+  if (nextRecaptchaEnabled) {
+    if (!nextSiteKey) errors.recaptcha_site_key = 'Site Key Turnstile wajib diisi saat Turnstile diaktifkan.';
+    if (!nextSecretKey) errors.recaptcha_secret_key = 'Secret Key Turnstile wajib diisi saat Turnstile diaktifkan.';
+  }
 
   if (Object.keys(errors).length > 0) failure(errors);
 
@@ -133,10 +222,14 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
 
   const message =
     section === 'profile'
-      ? 'Profil sekolah berhasil diperbarui.'
+      ? 'Profil madrasah berhasil diperbarui.'
       : section === 'operational'
         ? 'Parameter operasional pemindai QR berhasil diperbarui.'
-        : 'Pengaturan sekolah berhasil diperbarui.';
+        : section === 'location'
+          ? 'Pengaturan lokasi presensi Petugas Piket berhasil diperbarui.'
+          : section === 'recaptcha'
+            ? 'Pengaturan Cloudflare Turnstile berhasil diperbarui.'
+            : 'Pengaturan sekolah berhasil diperbarui.';
   return flashSuccess(ctx, message);
 }
 
@@ -514,6 +607,7 @@ interface TeacherInput {
   nuptk: string;
   name: string;
   position: string;
+  additionalTasks: string[] | null;
   phone: string;
   isActive: boolean;
   isActiveProvided: boolean;
@@ -525,6 +619,7 @@ async function validateTeacherInput(ctx: Ctx, data: Data, ignoreId: number | nul
   const name = text(data, 'name');
   const position = text(data, 'position');
   const phone = text(data, 'phone');
+  const rawTasks = arrayValue(data, 'additional_tasks');
   const errors: Record<string, string> = {};
 
   if (nip.length > 40) errors.nip = 'PegID maksimal 40 karakter.';
@@ -534,6 +629,7 @@ async function validateTeacherInput(ctx: Ctx, data: Data, ignoreId: number | nul
   if (position === '') errors.position = 'Jabatan wajib diisi.';
   else if (position.length > 100) errors.position = 'Jabatan maksimal 100 karakter.';
   if (phone.length > 30) errors.phone = 'Nomor HP maksimal 30 karakter.';
+  if (rawTasks && rawTasks.length > 12) errors.additional_tasks = 'Maksimal 12 tugas tambahan.';
   if (Object.keys(errors).length > 0) failure(errors);
 
   if (nip !== '') {
@@ -544,11 +640,13 @@ async function validateTeacherInput(ctx: Ctx, data: Data, ignoreId: number | nul
     if ((dup ?? []).length > 0) failure({ nip: 'PegID sudah terdaftar.' });
   }
 
+  const parsedTasks = rawTasks ? parseAdditionalTasks(rawTasks) : null;
   return {
     nip,
     nuptk,
     name,
     position,
+    additionalTasks: parsedTasks && parsedTasks.length > 0 ? parsedTasks : null,
     phone,
     isActive: has(data, 'is_active') ? boolOr(data.is_active, true) : true,
     isActiveProvided: has(data, 'is_active'),
@@ -566,6 +664,7 @@ export async function storeTeacherAction(ctx: Ctx): Promise<Response> {
     nuptk: input.nuptk === '' ? null : input.nuptk,
     name: input.name,
     position: input.position,
+    additional_tasks: input.additionalTasks,
     phone: input.phone === '' ? null : input.phone,
     qr_token: `TCH-${crypto.randomUUID()}`,
     is_active: input.isActive,
@@ -579,21 +678,91 @@ export async function storeTeacherAction(ctx: Ctx): Promise<Response> {
   return flashSuccess(ctx, `Guru ${input.name} berhasil ditambahkan beserta QR token.`);
 }
 
-/** PUT /teachers/:id */
-export async function updateTeacherAction(ctx: Ctx, teacherId: number): Promise<Response> {
+/** POST /teachers/:id/account */
+export async function createTeacherAccountAction(ctx: Ctx, teacherId: number): Promise<Response> {
   await requireUser(ctx, ['admin']);
   const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const { data: existingAccount } = await ctx.db.from('users').select('id').eq('teacher_id', teacherId).limit(1);
+  if ((existingAccount ?? []).length > 0) failure({ username: 'Guru ini sudah memiliki akun.' });
+
   const { data } = await readBody(ctx);
+  const role = text(data, 'role');
+  const password = rawText(data, 'password');
+  const kioskPin = text(data, 'kiosk_pin');
+  const errors: Record<string, string> = {};
+  if (role !== 'guru' && role !== 'wali_kelas') errors.role = 'Peran guru harus Guru atau Wali Kelas.';
+  if (password.length < 6) errors.password = 'Kata sandi minimal 6 karakter.';
+  if (kioskPin !== '' && kioskPin.length < 4) errors.kiosk_pin = 'PIN pemindai minimal 4 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const username = (teacher.nip || teacher.nuptk || '').trim();
+  if (username === '') failure({ username: 'Guru ini belum memiliki PegID/NUPTK untuk nama pengguna.' });
+  const { data: dupUser } = await ctx.db.from('users').select('id').eq('username', username).limit(1);
+  if ((dupUser ?? []).length > 0) failure({ username: 'Nama pengguna sudah digunakan akun lain.' });
+
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('users').insert({
+    name: teacher.name,
+    username,
+    role,
+    teacher_id: teacherId,
+    password_hash: await hashSecret(password),
+    kiosk_pin_hash: kioskPin !== '' ? await hashSecret(kioskPin) : null,
+    is_active: Boolean(teacher.is_active),
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Akun guru ${teacher.name} berhasil dibuat.`);
+}
+
+/** PUT /teachers/:id */
+export async function updateTeacherAction(ctx: Ctx, teacherId: number): Promise<Response> {
+  const actor = await requireUser(ctx, ['admin'], true);
+  const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const { data } = await readBody(ctx);
+
+  // Waka Kurikulum hanya boleh mengubah jabatan & tugas tambahan (tanpa hak menetapkan/mencabut Waka Kurikulum).
+  if (actor.role !== 'admin') {
+    const position = text(data, 'position');
+    if (position === '' || position.length > 100) {
+      failure({ position: position === '' ? 'Jabatan wajib diisi.' : 'Jabatan maksimal 100 karakter.' });
+    }
+    const rawTasks = arrayValue(data, 'additional_tasks');
+    if (rawTasks && rawTasks.length > 12) failure({ additional_tasks: 'Maksimal 12 tugas tambahan.' });
+    const nextTasks = parseAdditionalTasks(rawTasks ?? []);
+    const currentTasks = parseAdditionalTasks(teacher.additional_tasks);
+    if (hasWakaTask(currentTasks) !== hasWakaTask(nextTasks)) {
+      failure({
+        additional_tasks: 'Tugas tambahan Waka Kurikulum hanya dapat ditetapkan atau dicabut oleh Super Admin.',
+      });
+    }
+    const nextPosition = teacher.is_active ? stripInactiveSuffix(position) ?? 'Guru' : position;
+    const { error } = await ctx.db
+      .from('teachers')
+      .update({
+        position: nextPosition,
+        additional_tasks: nextTasks.length > 0 ? nextTasks : null,
+        updated_at: NOW(),
+      })
+      .eq('id', teacherId);
+    if (error) throw new Error(error.message);
+    return flashSuccess(ctx, `Jabatan dan tugas tambahan ${teacher.name} berhasil diperbarui.`);
+  }
+
   const input = await validateTeacherInput(ctx, data, teacherId);
+  const nextActive = input.isActiveProvided ? input.isActive : Boolean(teacher.is_active);
+  const nextPosition = nextActive ? stripInactiveSuffix(input.position) ?? 'Guru' : input.position;
   const { error } = await ctx.db
     .from('teachers')
     .update({
       nip: input.nip === '' ? null : input.nip,
       nuptk: has(data, 'nuptk') ? (input.nuptk === '' ? null : input.nuptk) : teacher.nuptk,
       name: input.name,
-      position: input.position,
+      position: nextPosition,
+      additional_tasks: has(data, 'additional_tasks') ? input.additionalTasks : teacher.additional_tasks ?? null,
       phone: input.phone === '' ? null : input.phone,
-      is_active: input.isActiveProvided ? input.isActive : Boolean(teacher.is_active),
+      is_active: nextActive,
       updated_at: NOW(),
     })
     .eq('id', teacherId);
@@ -882,36 +1051,60 @@ export async function destroyRuleAction(ctx: Ctx, ruleId: number): Promise<Respo
 }
 
 // =====================================================================
-// Hari libur
+// Hari libur & Agenda Kalender
 // =====================================================================
 
-/** POST /holidays */
-export async function storeHolidayAction(ctx: Ctx): Promise<Response> {
-  await requireUser(ctx, ['admin']);
-  const { data } = await readBody(ctx);
+const CALENDAR_CATEGORIES = ['semester', 'mpls', 'asesmen', 'ujian', 'rapor', 'kegiatan'] as const;
+
+async function validateHolidayInput(ctx: Ctx, data: Data, ignoreId: number | null) {
   const date = text(data, 'date');
+  const rawEndDate = text(data, 'end_date');
+  const endDate = rawEndDate === '' ? date : rawEndDate;
   const name = text(data, 'name');
   const description = text(data, 'description');
   const isNational = has(data, 'is_national') ? boolOr(data.is_national, true) : true;
 
   const errors: Record<string, string> = {};
-  if (date === '') errors.date = 'Tanggal wajib diisi.';
-  else if (!validDateOnly(date)) errors.date = 'Format tanggal tidak valid.';
+  if (date === '') errors.date = 'Tanggal mulai wajib diisi.';
+  else if (!validDateOnly(date)) errors.date = 'Format tanggal mulai tidak valid.';
+  if (endDate !== '' && !validDateOnly(endDate)) errors.end_date = 'Format tanggal berakhir tidak valid.';
+  else if (validDateOnly(date) && validDateOnly(endDate) && endDate < date) {
+    errors.end_date = 'Tanggal berakhir tidak boleh sebelum tanggal mulai.';
+  }
   if (name === '') errors.name = 'Nama hari libur wajib diisi.';
   else if (name.length > 150) errors.name = 'Nama hari libur maksimal 150 karakter.';
   if (description.length > 255) errors.description = 'Keterangan maksimal 255 karakter.';
   if (Object.keys(errors).length > 0) failure(errors);
 
-  const { data: dup, error: dupErr } = await ctx.db.from('holidays').select('id').eq('date', date).limit(1);
+  let q = ctx.db.from('holidays').select('id, date, end_date').lte('date', endDate);
+  if (ignoreId !== null) q = q.neq('id', ignoreId);
+  const { data: candidates, error: dupErr } = await q;
   if (dupErr) throw new Error(dupErr.message);
-  if ((dup ?? []).length > 0) failure({ date: 'Tanggal tersebut sudah terdaftar sebagai hari libur.' });
+  const overlap = ((candidates ?? []) as { id: number; date: string; end_date?: string | null }[]).some((h) => {
+    const hEnd = h.end_date && h.end_date >= h.date ? h.end_date : h.date;
+    return hEnd >= date;
+  });
+  if (overlap) {
+    failure({ date: 'Rentang tanggal beririsan dengan hari libur yang sudah terdaftar.' });
+  }
 
-  const nowIso = NOW();
-  const { error } = await ctx.db.from('holidays').insert({
+  return {
     date,
+    end_date: endDate,
     name,
     description: description === '' ? null : description,
     is_national: isNational,
+  };
+}
+
+/** POST /holidays */
+export async function storeHolidayAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin'], true);
+  const { data } = await readBody(ctx);
+  const input = await validateHolidayInput(ctx, data, null);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('holidays').insert({
+    ...input,
     created_at: nowIso,
     updated_at: nowIso,
   });
@@ -919,14 +1112,105 @@ export async function storeHolidayAction(ctx: Ctx): Promise<Response> {
     if ((error as { code?: string }).code === '23505') failure({ date: 'Tanggal tersebut sudah terdaftar sebagai hari libur.' });
     throw new Error(error.message);
   }
-  return flashSuccess(ctx, `Hari libur ${name} (${date}) ditambahkan.`);
+  const range = input.end_date !== input.date ? `${input.date} s.d. ${input.end_date}` : input.date;
+  return flashSuccess(ctx, `Hari libur ${input.name} (${range}) ditambahkan.`);
+}
+
+/** PUT /holidays/:id */
+export async function updateHolidayAction(ctx: Ctx, holidayId: number): Promise<Response> {
+  await requireUser(ctx, ['admin'], true);
+  await findRow<HolidayRow>(ctx, 'holidays', holidayId, 'Hari libur');
+  const { data } = await readBody(ctx);
+  const input = await validateHolidayInput(ctx, data, holidayId);
+  const { error } = await ctx.db
+    .from('holidays')
+    .update({ ...input, updated_at: NOW() })
+    .eq('id', holidayId);
+  if (error) throw new Error(error.message);
+  const range = input.end_date !== input.date ? `${input.date} s.d. ${input.end_date}` : input.date;
+  return flashSuccess(ctx, `Hari libur ${input.name} (${range}) diperbarui.`);
 }
 
 /** DELETE /holidays/:id */
 export async function destroyHolidayAction(ctx: Ctx, holidayId: number): Promise<Response> {
-  await requireUser(ctx, ['admin']);
+  await requireUser(ctx, ['admin'], true);
   await findRow<HolidayRow>(ctx, 'holidays', holidayId, 'Hari libur');
   const { error } = await ctx.db.from('holidays').delete().eq('id', holidayId);
   if (error) throw new Error(error.message);
   return flashSuccess(ctx, 'Hari libur berhasil dihapus.');
+}
+
+function validateCalendarEventInput(data: Data) {
+  const startDate = text(data, 'start_date');
+  const rawEndDate = text(data, 'end_date');
+  const endDate = rawEndDate === '' ? startDate : rawEndDate;
+  const title = text(data, 'title');
+  const category = text(data, 'category');
+  const description = text(data, 'description');
+
+  const errors: Record<string, string> = {};
+  if (startDate === '') errors.start_date = 'Tanggal mulai wajib diisi.';
+  else if (!validDateOnly(startDate)) errors.start_date = 'Format tanggal mulai tidak valid.';
+  if (endDate !== '' && !validDateOnly(endDate)) errors.end_date = 'Format tanggal berakhir tidak valid.';
+  else if (validDateOnly(startDate) && validDateOnly(endDate) && endDate < startDate) {
+    errors.end_date = 'Tanggal berakhir tidak boleh sebelum tanggal mulai.';
+  }
+  if (title === '') errors.title = 'Judul agenda wajib diisi.';
+  else if (title.length > 150) errors.title = 'Judul agenda maksimal 150 karakter.';
+  if (!CALENDAR_CATEGORIES.includes(category as (typeof CALENDAR_CATEGORIES)[number])) {
+    errors.category = 'Kategori agenda tidak valid.';
+  }
+  if (description.length > 500) errors.description = 'Deskripsi maksimal 500 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  return {
+    start_date: startDate,
+    end_date: endDate,
+    title,
+    category,
+    description: description === '' ? null : description,
+  };
+}
+
+/** POST /calendar-events */
+export async function storeCalendarEventAction(ctx: Ctx): Promise<Response> {
+  const actor = await requireUser(ctx, ['admin'], true);
+  const { data } = await readBody(ctx);
+  const input = validateCalendarEventInput(data);
+  const activeYear = await activeAcademicYearRow(ctx.db);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('calendar_events').insert({
+    ...input,
+    source: actor.role === 'admin' ? 'Manual Admin' : 'Waka Kurikulum',
+    academic_year: (activeYear as { name?: string } | null)?.name ?? null,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) throw new Error(error.message);
+  const range = input.end_date !== input.start_date ? `${input.start_date} s.d. ${input.end_date}` : input.start_date;
+  return flashSuccess(ctx, `Agenda ${input.title} (${range}) ditambahkan.`);
+}
+
+/** PUT /calendar-events/:id */
+export async function updateCalendarEventAction(ctx: Ctx, eventId: number): Promise<Response> {
+  await requireUser(ctx, ['admin'], true);
+  await findRow<CalendarEventRow>(ctx, 'calendar_events', eventId, 'Agenda kalender');
+  const { data } = await readBody(ctx);
+  const input = validateCalendarEventInput(data);
+  const { error } = await ctx.db
+    .from('calendar_events')
+    .update({ ...input, updated_at: NOW() })
+    .eq('id', eventId);
+  if (error) throw new Error(error.message);
+  const range = input.end_date !== input.start_date ? `${input.start_date} s.d. ${input.end_date}` : input.start_date;
+  return flashSuccess(ctx, `Agenda ${input.title} (${range}) diperbarui.`);
+}
+
+/** DELETE /calendar-events/:id */
+export async function destroyCalendarEventAction(ctx: Ctx, eventId: number): Promise<Response> {
+  await requireUser(ctx, ['admin'], true);
+  await findRow<CalendarEventRow>(ctx, 'calendar_events', eventId, 'Agenda kalender');
+  const { error } = await ctx.db.from('calendar_events').delete().eq('id', eventId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, 'Agenda kalender berhasil dihapus.');
 }

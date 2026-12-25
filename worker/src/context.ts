@@ -5,6 +5,7 @@ import type { AuthUser, Env, PageResult, Role, SchoolSettingRow, UserRow } from 
 export const SESSION_COOKIE = 'pqs_session';
 export const CSRF_COOKIE = 'XSRF-TOKEN';
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
+export const WAKA_KURIKULUM_TASK = 'Waka Kurikulum';
 
 export interface Ctx {
   env: Env;
@@ -16,6 +17,7 @@ export interface Ctx {
   csrfIsNew: boolean;
   secure: boolean;
   wantsInertia: boolean;
+  wantsJson: boolean;
   cookies: string[];
 }
 
@@ -46,7 +48,11 @@ export function getCookie(req: Request, name: string): string | null {
   return null;
 }
 
-function cookieString(name: string, value: string, opts: { httpOnly?: boolean; maxAge?: number; secure: boolean; sameSite?: string }): string {
+function cookieString(
+  name: string,
+  value: string,
+  opts: { httpOnly?: boolean; maxAge?: number; secure: boolean; sameSite?: string },
+): string {
   const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', `SameSite=${opts.sameSite ?? 'Lax'}`];
   if (opts.httpOnly) parts.push('HttpOnly');
   if (opts.secure) parts.push('Secure');
@@ -67,20 +73,64 @@ export function csrfCookie(value: string, secure: boolean): string {
 }
 
 export function homePathForRole(role: Role): string {
-  if (role === 'piket') return '/kiosk';
   if (role === 'guru') return '/guru';
+  if (role === 'kepala_madrasah') return '/reports/daily';
   return '/dashboard';
 }
 
+export function parseAdditionalTasks(raw: unknown): string[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string' && raw.trim() !== '') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = raw.split(',').map((s) => s.trim());
+    }
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+export function hasWakaTask(tasks: string[]): boolean {
+  const target = WAKA_KURIKULUM_TASK.toLowerCase();
+  return tasks.some((t) => t.toLowerCase() === target);
+}
+
 export async function activeAcademicYearId(db: Db): Promise<number | null> {
-  const active = await db.from('academic_years').select('id').eq('is_active', true).order('id', { ascending: false }).limit(1).maybeSingle();
+  const active = await db
+    .from('academic_years')
+    .select('id')
+    .eq('is_active', true)
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (active.data?.id) return Number(active.data.id);
   const latest = await db.from('academic_years').select('id').order('id', { ascending: false }).limit(1).maybeSingle();
   return latest.data?.id ? Number(latest.data.id) : null;
 }
 
 export async function activeAcademicYearRow(db: Db) {
-  const active = await db.from('academic_years').select('*').eq('is_active', true).order('id', { ascending: false }).limit(1).maybeSingle();
+  const active = await db
+    .from('academic_years')
+    .select('*')
+    .eq('is_active', true)
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (active.data) return active.data;
   const latest = await db.from('academic_years').select('*').order('id', { ascending: false }).limit(1).maybeSingle();
   return latest.data ?? null;
@@ -97,6 +147,13 @@ export async function homeroomClassIds(db: Db, teacherId: number | null): Promis
     .eq('academic_year_id', yearId)
     .order('id');
   return (data ?? []).map((r: { id: number }) => Number(r.id));
+}
+
+export async function loadTeacherTasks(db: Db, teacherId: number | null): Promise<string[]> {
+  if (!teacherId) return [];
+  const { data } = await db.from('teachers').select('additional_tasks, is_active').eq('id', teacherId).maybeSingle();
+  if (!data || !data.is_active) return [];
+  return parseAdditionalTasks((data as { additional_tasks?: unknown }).additional_tasks);
 }
 
 async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
@@ -126,15 +183,23 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
   }
 
   const userRow = row as Pick<UserRow, 'id' | 'name' | 'username' | 'role' | 'teacher_id' | 'kiosk_pin_hash' | 'is_active'>;
+  const teacherId = userRow.teacher_id ? Number(userRow.teacher_id) : null;
+  const [homerooms, tasks] = await Promise.all([
+    userRow.role === 'wali_kelas' ? homeroomClassIds(ctx.db, teacherId) : Promise.resolve([]),
+    loadTeacherTasks(ctx.db, teacherId),
+  ]);
+
   return {
     id: Number(userRow.id),
     name: userRow.name,
     username: userRow.username,
     role: userRow.role,
-    teacher_id: userRow.teacher_id ? Number(userRow.teacher_id) : null,
+    teacher_id: teacherId,
     kiosk_pin_hash: userRow.kiosk_pin_hash,
     is_active: Boolean(userRow.is_active),
-    homeroomClassIds: userRow.role === 'wali_kelas' ? await homeroomClassIds(ctx.db, userRow.teacher_id ? Number(userRow.teacher_id) : null) : [],
+    homeroomClassIds: homerooms,
+    additionalTasks: tasks,
+    isWakaKurikulum: hasWakaTask(tasks),
   };
 }
 
@@ -143,6 +208,16 @@ export async function buildCtx(req: Request, env: Env): Promise<Ctx> {
   const existing = getCookie(req, CSRF_COOKIE);
   const validExisting = existing && /^[A-Za-z0-9_-]{16,128}$/.test(existing) ? existing : null;
   const csrf = validExisting ?? randomToken(24);
+  const accept = req.headers.get('accept') ?? '';
+  const xrw = req.headers.get('x-requested-with') ?? '';
+  const wantsInertia = req.headers.get('x-inertia') === 'true';
+  const wantsJson =
+    !wantsInertia &&
+    (url.pathname.startsWith('/api/') ||
+      accept.includes('application/json') ||
+      xrw === 'XMLHttpRequest' ||
+      xrw === 'fetch');
+
   const ctx: Ctx = {
     env,
     db: getDb(env),
@@ -152,7 +227,8 @@ export async function buildCtx(req: Request, env: Env): Promise<Ctx> {
     csrf,
     csrfIsNew: validExisting === null,
     secure: url.protocol === 'https:',
-    wantsInertia: req.headers.get('x-inertia') === 'true',
+    wantsInertia,
+    wantsJson,
     cookies: [],
   };
   ctx.user = await resolveUser(ctx);
@@ -221,7 +297,7 @@ export function redirectResponse(ctx: Ctx, location: string, status = 303): Resp
 
 /**
  * Verifikasi proteksi CSRF (double-submit cookie) untuk request non-GET.
- * Header X-XSRF-TOKEN (dikirim shim / services/http.ts) harus sama dengan cookie XSRF-TOKEN.
+ * Header X-XSRF-TOKEN harus sama dengan cookie XSRF-TOKEN.
  */
 export function verifyCsrf(ctx: Ctx): void {
   const method = ctx.req.method.toUpperCase();
@@ -233,12 +309,16 @@ export function verifyCsrf(ctx: Ctx): void {
   }
 }
 
-export async function requireUser(ctx: Ctx, roles?: Role[]): Promise<AuthUser> {
+export async function requireUser(ctx: Ctx, roles?: Role[], allowWaka = false): Promise<AuthUser> {
   if (!ctx.user || !ctx.user.is_active) {
     throw new HttpError(401, 'Tidak terautentikasi atau akun nonaktif.');
   }
-  if (roles && roles.length > 0 && !roles.includes(ctx.user.role)) {
-    throw new HttpError(403, 'Akses ditolak untuk peran Anda.');
+  if (roles && roles.length > 0) {
+    const allowedByRole = roles.includes(ctx.user.role);
+    const allowedByWaka = allowWaka && ctx.user.isWakaKurikulum;
+    if (!allowedByRole && !allowedByWaka) {
+      throw new HttpError(403, 'Akses ditolak untuk peran Anda.');
+    }
   }
   return ctx.user;
 }
@@ -263,7 +343,6 @@ export async function createSession(ctx: Ctx, userId: number): Promise<void> {
     expires_at: new Date(now + SESSION_TTL_SECONDS * 1000).toISOString(),
   });
   if (error) throw new Error(error.message);
-  // Bersihkan sesi kedaluwarsa sekali-sekali (best-effort).
   await ctx.db.from('sessions').delete().lt('expires_at', new Date(now).toISOString());
   ctx.cookies.push(sessionCookie(token, ctx.secure));
 }

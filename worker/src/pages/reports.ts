@@ -1,5 +1,6 @@
 import { getSetting, type Ctx } from '../context';
 import { selectAll } from '../db';
+import { findHolidayOnDate, findHolidaysInRange } from '../holiday';
 import {
   serializeAttendance,
   serializeHoliday,
@@ -7,9 +8,9 @@ import {
   serializeStudent,
   serializeTeacher,
 } from '../serialize';
-import { monthRange, nowInTz, sanitizeDate, sanitizeMonth } from '../time';
-import type { AttendanceLogRow, AttendanceRow, HolidayRow, StudentRow, TeacherRow } from '../types';
-import { baseProps, loadClasses, loadTeachers, mapClass, type ClassWithTeacher } from './shared';
+import { isoDayFromDate, monthRange, nowInTz, sanitizeDate, sanitizeMonth } from '../time';
+import type { AttendanceLogRow, AttendanceRow, StudentRow, TeacherRow } from '../types';
+import { baseProps, loadClasses, loadTeachers, mapClass, operationalDays, type ClassWithTeacher } from './shared';
 
 export async function renderReport(ctx: Ctx, tab: 'daily' | 'logs'): Promise<Record<string, unknown>> {
   const user = ctx.user!;
@@ -17,7 +18,8 @@ export async function renderReport(ctx: Ctx, tab: 'daily' | 'logs'): Promise<Rec
   const today = nowInTz(setting.timezone).date;
   const isWali = user.role === 'wali_kelas';
   const homeroomClassIds = user.homeroomClassIds;
-  const effectiveTab = tab === 'logs' && user.role !== 'admin' ? 'daily' : tab;
+  const canViewLogs = user.role === 'admin' || user.role === 'kepala_madrasah';
+  const effectiveTab = tab === 'logs' && !canViewLogs ? 'daily' : tab;
 
   const sp = ctx.url.searchParams;
   const selectedDate = sanitizeDate(sp.get('date'), today);
@@ -40,20 +42,40 @@ export async function renderReport(ctx: Ctx, tab: 'daily' | 'logs'): Promise<Rec
   const teachers: TeacherRow[] = isWali ? [] : await loadTeachers(ctx);
 
   let attendances: AttendanceRow[] = [];
+  let selectedHoliday = null;
+  let isOffDay = false;
+  let scheduledTeacherIds: number[] = [];
+  let teacherScheduleCheckActive = false;
+
   if (effectiveTab !== 'logs') {
-    attendances = await selectAll<AttendanceRow>(() => {
-      let q = ctx.db.from('attendances').select('*').eq('date', selectedDate).order('id');
-      if (isWali) {
-        const ids = students.map((s) => Number(s.id));
-        q = q.eq('attendable_type', 'student').in('attendable_id', ids.length ? ids : [-1]);
-      }
-      return q as never;
-    });
+    const selectedIsoDay = isoDayFromDate(selectedDate);
+    const [attRows, holidayOnDate, anyScheduleRes, dayTeachRes, dayPicketRes] = await Promise.all([
+      selectAll<AttendanceRow>(() => {
+        let q = ctx.db.from('attendances').select('*').eq('date', selectedDate).order('id');
+        if (isWali) {
+          const ids = students.map((s) => Number(s.id));
+          q = q.eq('attendable_type', 'student').in('attendable_id', ids.length ? ids : [-1]);
+        }
+        return q as never;
+      }),
+      findHolidayOnDate(ctx.db, selectedDate),
+      ctx.db.from('teaching_schedules').select('id').limit(1),
+      ctx.db.from('teaching_schedules').select('teacher_id').eq('day_of_week', selectedIsoDay),
+      ctx.db.from('teacher_picket_schedules').select('teacher_id').eq('day_of_week', selectedIsoDay),
+    ]);
+    attendances = attRows;
+    selectedHoliday = holidayOnDate;
+    isOffDay = Boolean(holidayOnDate) || !operationalDays(setting).includes(selectedIsoDay);
+    teacherScheduleCheckActive = ((anyScheduleRes.data ?? []) as unknown[]).length > 0;
+    const schedSet = new Set<number>();
+    for (const r of (dayTeachRes.data ?? []) as { teacher_id: number }[]) schedSet.add(Number(r.teacher_id));
+    for (const r of (dayPicketRes.data ?? []) as { teacher_id: number }[]) schedSet.add(Number(r.teacher_id));
+    scheduledTeacherIds = Array.from(schedSet);
   }
 
   let logs: AttendanceLogRow[] = [];
   let actorNames = new Map<number, string>();
-  if (effectiveTab === 'logs' && user.role === 'admin') {
+  if (effectiveTab === 'logs' && canViewLogs) {
     const res = await ctx.db
       .from('attendance_logs')
       .select('*')
@@ -78,6 +100,10 @@ export async function renderReport(ctx: Ctx, tab: 'daily' | 'logs'): Promise<Rec
     teachers: teachers.map((t) => serializeTeacher(t, false)),
     students: students.map((s) => serializeStudent(s, false)),
     attendances: attendances.map(serializeAttendance),
+    selectedHoliday: selectedHoliday ? serializeHoliday(selectedHoliday) : null,
+    isOffDay,
+    scheduledTeacherIds,
+    teacherScheduleCheckActive,
     logs: logs.map((l) => serializeLog(l, l.actor_id ? actorNames.get(Number(l.actor_id)) : null)),
   };
 }
@@ -128,8 +154,7 @@ export async function renderMonthly(ctx: Ctx): Promise<Record<string, unknown>> 
     return q as never;
   });
 
-  const { data: holidaysData } = await ctx.db.from('holidays').select('*').gte('date', start).lte('date', end).order('date');
-  const holidays = (holidaysData ?? []) as HolidayRow[];
+  const holidays = await findHolidaysInRange(ctx.db, start, end);
 
   const base = await baseProps(ctx);
   return {

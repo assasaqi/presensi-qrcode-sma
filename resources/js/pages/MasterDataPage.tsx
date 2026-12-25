@@ -1,19 +1,24 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
 import QRCode from 'qrcode';
 import {
   ArrowsClockwise,
   CaretLeft,
   CaretRight,
+  CheckCircle,
   DownloadSimple,
   FilePdf,
   PencilSimple,
   Plus,
+  Prohibit,
   Trash,
   UploadSimple,
+  UserPlus,
 } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeDialog } from '../components/NativeDialog';
 import { QrCodeImage } from '../components/QrCodeImage';
+import { RowActionMenu } from '../components/RowActionMenu';
+import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
+import { downloadQrCardImage } from '../services/qrCardCanvas';
 import {
   AcademicYear,
   Classroom,
@@ -30,6 +35,7 @@ interface MasterDataProps extends SharedPageProps {
   classes: Classroom[];
   teachers: Teacher[];
   students: Student[];
+  teacherAccountIds?: number[];
 }
 
 interface ConfirmActionState {
@@ -87,9 +93,23 @@ const MTS_JABATAN_SET = new Set(MTS_JABATAN_GROUPS.flatMap((group) => group.opti
 
 export default function MasterDataPage() {
   const { props } = usePage<MasterDataProps>();
-  const { auth, schoolSetting, activeAcademicYear, initialTab, academicYears, classes, teachers, students } = props;
+  const { mutate } = useAppNavigation();
+  const {
+    auth,
+    schoolSetting,
+    activeAcademicYear,
+    initialTab,
+    academicYears,
+    classes,
+    teachers,
+    students,
+    teacherAccountIds = [],
+  } = props;
 
   const isWali = auth.user?.role === 'wali_kelas';
+  const isAdmin = auth.user?.role === 'admin';
+  const isWakaOnly = !isAdmin && Boolean(auth.user?.isWakaKurikulum);
+  const teacherAccountSet = useMemo(() => new Set(teacherAccountIds), [teacherAccountIds]);
 
   const [tab, setTab] = useState<MasterTab>(isWali ? 'cards' : initialTab || 'students');
   const [search, setSearch] = useState('');
@@ -124,11 +144,21 @@ export default function MasterDataPage() {
 
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
+  const [taskDraft, setTaskDraft] = useState('');
   const teacherForm = useForm({
     nip: '',
+    nuptk: '',
     name: '',
     position: 'Guru Mata Pelajaran',
+    additional_tasks: [] as string[],
     phone: '',
+  });
+
+  const [accountModalTeacher, setAccountModalTeacher] = useState<Teacher | null>(null);
+  const teacherAccountForm = useForm({
+    role: 'guru' as 'guru' | 'wali_kelas',
+    password: '',
+    kiosk_pin: '',
   });
 
   const [classModalOpen, setClassModalOpen] = useState(false);
@@ -215,10 +245,14 @@ export default function MasterDataPage() {
 
   const openTeacherCreate = () => {
     setEditingTeacher(null);
+    setTaskDraft('');
+    teacherForm.clearErrors();
     teacherForm.setData({
       nip: '',
+      nuptk: '',
       name: '',
       position: 'Guru Mata Pelajaran',
+      additional_tasks: [],
       phone: '',
     });
     setTeacherModalOpen(true);
@@ -226,23 +260,74 @@ export default function MasterDataPage() {
 
   const openTeacherEdit = (t: Teacher) => {
     setEditingTeacher(t);
+    setTaskDraft('');
+    teacherForm.clearErrors();
     teacherForm.setData({
       nip: t.nip,
+      nuptk: t.nuptk ?? '',
       name: t.name,
       position: t.position,
+      additional_tasks: [...(t.additionalTasks ?? [])],
       phone: t.phone,
     });
     setTeacherModalOpen(true);
   };
 
+  const addAdditionalTask = (rawTask: string) => {
+    const clean = rawTask.trim().replace(/\s+/g, ' ');
+    if (!clean) return;
+    if (isWakaOnly && clean.toLowerCase() === 'waka kurikulum') return;
+    const exists = teacherForm.data.additional_tasks.some((t) => t.toLowerCase() === clean.toLowerCase());
+    if (!exists && teacherForm.data.additional_tasks.length < 12) {
+      teacherForm.setData('additional_tasks', [...teacherForm.data.additional_tasks, clean]);
+    }
+    setTaskDraft('');
+  };
+
+  const removeAdditionalTask = (task: string) => {
+    if (isWakaOnly && task.toLowerCase() === 'waka kurikulum') return;
+    teacherForm.setData(
+      'additional_tasks',
+      teacherForm.data.additional_tasks.filter((t) => t !== task),
+    );
+  };
+
+  const openTeacherAccountModal = (t: Teacher) => {
+    setAccountModalTeacher(t);
+    teacherAccountForm.clearErrors();
+    teacherAccountForm.setData({
+      role: 'guru',
+      password: '',
+      kiosk_pin: '',
+    });
+  };
+
+  const submitTeacherAccount = (e: FormEvent) => {
+    e.preventDefault();
+    if (!accountModalTeacher) return;
+    teacherAccountForm.post(`/teachers/${accountModalTeacher.id}/account`, {
+      preserveScroll: true,
+      onSuccess: () => setAccountModalTeacher(null),
+    });
+  };
+
   const submitTeacher = (e: FormEvent) => {
     e.preventDefault();
     if (editingTeacher) {
+      if (isWakaOnly) {
+        teacherForm.transform((d) => ({
+          position: d.position,
+          additional_tasks: d.additional_tasks,
+        }));
+      } else {
+        teacherForm.transform((d) => d);
+      }
       teacherForm.put(`/teachers/${editingTeacher.id}`, {
         preserveScroll: true,
         onSuccess: () => setTeacherModalOpen(false),
       });
     } else {
+      teacherForm.transform((d) => d);
       teacherForm.post('/teachers', {
         preserveScroll: true,
         onSuccess: () => setTeacherModalOpen(false),
@@ -290,12 +375,12 @@ export default function MasterDataPage() {
   const handleImportUpload = (type: 'students' | 'teachers', input: HTMLInputElement) => {
     const file = input.files?.[0];
     if (!file) return;
-    router.post(
+    void mutate(
+      'POST',
       `/import-excel/${type}`,
       { file },
       {
         forceFormData: true,
-        preserveScroll: true,
         onError: (errors) => {
           const firstMessage = Object.values(errors)[0];
           if (firstMessage) setImportError(firstMessage);
@@ -439,12 +524,13 @@ export default function MasterDataPage() {
               <div className="page-actions panel-table-actions no-print">
                 <a
                   href="/import-template/students"
-                  className="btn btn-icon-only"
+                  className="btn btn-sm"
                   aria-label="Unduh Template Excel Siswa"
                   title="Template Excel"
                 >
                   <md-ripple />
-                  <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
+                  <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                  <span>Template Excel</span>
                 </a>
 
                 <input
@@ -456,24 +542,26 @@ export default function MasterDataPage() {
                 />
                 <button
                   type="button"
-                  className="btn btn-icon-only"
+                  className="btn btn-sm"
                   onClick={() => studentImportRef.current?.click()}
                   aria-label="Impor Excel atau CSV Siswa"
                   title="Impor Excel/CSV"
                 >
                   <md-ripple />
-                  <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
+                  <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                  <span>Impor</span>
                 </button>
 
                 <button
                   type="button"
-                  className="btn btn-primary btn-icon-only"
+                  className="btn btn-primary btn-sm"
                   onClick={openStudentCreate}
                   aria-label="Tambah Siswa"
                   title="Tambah Siswa"
                 >
                   <md-ripple />
-                  <Plus size={20} aria-hidden="true" />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah Siswa</span>
                 </button>
               </div>
             </div>
@@ -514,45 +602,53 @@ export default function MasterDataPage() {
                           </span>
                         </td>
                         <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
-                          <div className="row-actions">
-                            <button type="button" className="btn btn-sm" onClick={() => openStudentEdit(s)}>
-                              <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              className={s.isActive ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
-                              onClick={() =>
-                                setConfirmState({
-                                  title: s.isActive ? 'Nonaktifkan Siswa' : 'Aktifkan Siswa',
-                                  message: s.isActive
-                                    ? `Nonaktifkan ${s.name}? Siswa tidak dapat memindai QR dan akan dilewati pada Generate Alpa harian.`
-                                    : `Aktifkan kembali ${s.name} agar dapat melakukan presensi QR?`,
-                                  confirmLabel: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                  danger: s.isActive,
-                                  onConfirm: () => router.post(`/students/${s.id}/toggle-active`, {}, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <span>{s.isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-danger"
-                              onClick={() =>
-                                setConfirmState({
-                                  title: 'Hapus Siswa',
-                                  message: `Hapus data siswa ${s.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
-                                  confirmLabel: 'Hapus',
-                                  danger: true,
-                                  onConfirm: () => router.delete(`/students/${s.id}`, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <Trash size={14} aria-hidden="true" />
-                              <span>Hapus</span>
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            ariaLabel={`Aksi siswa ${s.name}`}
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                iconOnly: true,
+                                icon: <PencilSimple size={14} aria-hidden="true" />,
+                                onClick: () => openStudentEdit(s),
+                              },
+                              {
+                                key: 'toggle',
+                                label: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                iconOnly: true,
+                                icon: s.isActive ? (
+                                  <Prohibit size={14} aria-hidden="true" />
+                                ) : (
+                                  <CheckCircle size={14} aria-hidden="true" />
+                                ),
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: s.isActive ? 'Nonaktifkan Siswa' : 'Aktifkan Siswa',
+                                    message: s.isActive
+                                      ? `Nonaktifkan ${s.name}? Siswa tidak dapat memindai QR dan akan dilewati pada Generate Alpa harian.`
+                                      : `Aktifkan kembali ${s.name} agar dapat melakukan presensi QR?`,
+                                    confirmLabel: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                    danger: s.isActive,
+                                    onConfirm: () => void mutate('POST', `/students/${s.id}/toggle-active`, {}),
+                                  }),
+                              },
+                              {
+                                key: 'delete',
+                                label: 'Hapus',
+                                iconOnly: true,
+                                tone: 'danger',
+                                icon: <Trash size={14} aria-hidden="true" />,
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: 'Hapus Siswa',
+                                    message: `Hapus data siswa ${s.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+                                    confirmLabel: 'Hapus',
+                                    danger: true,
+                                    onConfirm: () => void mutate('DELETE', `/students/${s.id}`),
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -611,46 +707,51 @@ export default function MasterDataPage() {
                 </search>
               </div>
 
-              <div className="page-actions panel-table-actions no-print">
-                <a
-                  href="/import-template/teachers"
-                  className="btn btn-icon-only"
-                  aria-label="Unduh Template Excel Guru"
-                  title="Template Excel"
-                >
-                  <md-ripple />
-                  <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
-                </a>
+              {!isWakaOnly && (
+                <div className="page-actions panel-table-actions no-print">
+                  <a
+                    href="/import-template/teachers"
+                    className="btn btn-sm"
+                    aria-label="Unduh Template Excel Guru"
+                    title="Template Excel"
+                  >
+                    <md-ripple />
+                    <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                    <span>Template Excel</span>
+                  </a>
 
-                <input
-                  ref={teacherImportRef}
-                  type="file"
-                  accept=".xlsx,.csv"
-                  className="visually-hidden"
-                  onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-icon-only"
-                  onClick={() => teacherImportRef.current?.click()}
-                  aria-label="Impor Excel atau CSV Guru"
-                  title="Impor Excel/CSV"
-                >
-                  <md-ripple />
-                  <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
-                </button>
+                  <input
+                    ref={teacherImportRef}
+                    type="file"
+                    accept=".xlsx,.csv"
+                    className="visually-hidden"
+                    onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => teacherImportRef.current?.click()}
+                    aria-label="Impor Excel atau CSV Guru"
+                    title="Impor Excel/CSV"
+                  >
+                    <md-ripple />
+                    <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                    <span>Impor</span>
+                  </button>
 
-                <button
-                  type="button"
-                  className="btn btn-primary btn-icon-only"
-                  onClick={openTeacherCreate}
-                  aria-label="Tambah Guru"
-                  title="Tambah Guru"
-                >
-                  <md-ripple />
-                  <Plus size={20} aria-hidden="true" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={openTeacherCreate}
+                    aria-label="Tambah Guru"
+                    title="Tambah Guru"
+                  >
+                    <md-ripple />
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Tambah Guru</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel data guru">
@@ -661,7 +762,8 @@ export default function MasterDataPage() {
                     <th scope="col" style={{ minInlineSize: '12rem' }}>Nama</th>
                     <th scope="col" style={{ inlineSize: '8.5rem' }}>PegID</th>
                     <th scope="col" style={{ minInlineSize: '9rem' }}>Jabatan</th>
-                    <th scope="col" style={{ inlineSize: '9.5rem' }}>Token QR</th>
+                    <th scope="col" style={{ minInlineSize: '9.5rem' }}>Tugas Tambahan</th>
+                    {!isWakaOnly && <th scope="col" style={{ inlineSize: '9.5rem' }}>Token QR</th>}
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
                     <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
@@ -669,66 +771,107 @@ export default function MasterDataPage() {
                 <tbody>
                   {pagedTeachers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                      <td colSpan={isWakaOnly ? 7 : 8} style={{ textAlign: 'center', padding: '1.5rem' }}>
                         Belum ada data guru yang cocok.
                       </td>
                     </tr>
                   ) : (
-                    pagedTeachers.map((t, idx) => (
+                    pagedTeachers.map((t, idx) => {
+                      const hasPegId = Boolean((t.nip || t.nuptk || '').trim());
+                      const hasAccount = teacherAccountSet.has(t.id);
+                      return (
                       <tr key={t.id}>
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
                         <td style={{ fontWeight: 600 }}>{t.name}</td>
-                        <td className="num">{t.nip || '-'}</td>
+                        <td className="num">{t.nip || t.nuptk || '-'}</td>
                         <td>{t.position}</td>
-                        <td className="mono" style={{ fontSize: '0.78rem' }}>{t.qrToken}</td>
+                        <td>
+                          {(t.additionalTasks ?? []).length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+                              {(t.additionalTasks ?? []).map((task) => (
+                                <span key={task} className="status-tag" data-tone="info">
+                                  {task}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="cell-sub">-</span>
+                          )}
+                        </td>
+                        {!isWakaOnly && <td className="mono" style={{ fontSize: '0.78rem' }}>{t.qrToken}</td>}
                         <td>
                           <span className="status-tag" data-tone={t.isActive ? 'ok' : 'err'}>
                             {t.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
                         <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
-                          <div className="row-actions">
-                            <button type="button" className="btn btn-sm" onClick={() => openTeacherEdit(t)}>
-                              <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              className={t.isActive ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
-                              onClick={() =>
-                                setConfirmState({
-                                  title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
-                                  message: t.isActive
-                                    ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
-                                    : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
-                                  confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                  danger: t.isActive,
-                                  onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <span>{t.isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-danger"
-                              onClick={() =>
-                                setConfirmState({
-                                  title: 'Hapus Guru',
-                                  message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
-                                  confirmLabel: 'Hapus',
-                                  danger: true,
-                                  onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <Trash size={14} aria-hidden="true" />
-                              <span>Hapus</span>
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            ariaLabel={`Aksi guru ${t.name}`}
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                iconOnly: true,
+                                icon: <PencilSimple size={14} aria-hidden="true" />,
+                                onClick: () => openTeacherEdit(t),
+                              },
+                              ...(!isWakaOnly && !hasAccount && hasPegId
+                                ? [
+                                    {
+                                      key: 'create-account',
+                                      label: 'Buat Akun',
+                                      title: 'Buat akun login untuk guru ini',
+                                      iconOnly: true,
+                                      icon: <UserPlus size={14} aria-hidden="true" />,
+                                      onClick: () => openTeacherAccountModal(t),
+                                    },
+                                  ]
+                                : []),
+                              ...(!isWakaOnly
+                                ? [
+                                    {
+                                      key: 'toggle',
+                                      label: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                      iconOnly: true,
+                                      icon: t.isActive ? (
+                                        <Prohibit size={14} aria-hidden="true" />
+                                      ) : (
+                                        <CheckCircle size={14} aria-hidden="true" />
+                                      ),
+                                      onClick: () =>
+                                        setConfirmState({
+                                          title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
+                                          message: t.isActive
+                                            ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
+                                            : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
+                                          confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                          danger: t.isActive,
+                                          onConfirm: () => void mutate('POST', `/teachers/${t.id}/toggle-active`, {}),
+                                        }),
+                                    },
+                                    {
+                                      key: 'delete',
+                                      label: 'Hapus',
+                                      iconOnly: true,
+                                      tone: 'danger' as const,
+                                      icon: <Trash size={14} aria-hidden="true" />,
+                                      onClick: () =>
+                                        setConfirmState({
+                                          title: 'Hapus Guru',
+                                          message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+                                          confirmLabel: 'Hapus',
+                                          danger: true,
+                                          onConfirm: () => void mutate('DELETE', `/teachers/${t.id}`),
+                                        }),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
                         </td>
                       </tr>
-                    ))
+                    );
+                    })
                   )}
                 </tbody>
               </table>
@@ -787,13 +930,14 @@ export default function MasterDataPage() {
               <div className="page-actions panel-table-actions no-print">
                 <button
                   type="button"
-                  className="btn btn-primary btn-icon-only"
+                  className="btn btn-primary btn-sm"
                   onClick={openClassCreate}
                   aria-label="Tambah Kelas"
                   title="Tambah Kelas"
                 >
                   <md-ripple />
-                  <Plus size={20} aria-hidden="true" />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah Kelas</span>
                 </button>
               </div>
             </div>
@@ -849,28 +993,33 @@ export default function MasterDataPage() {
                             <td>{y ? `${y.name} (${y.semester})` : '-'}</td>
                             <td>{homeroom?.name ?? 'Belum ditentukan'}</td>
                             <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
-                              <div className="row-actions">
-                                <button type="button" className="btn btn-sm" onClick={() => openClassEdit(c)}>
-                                  <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                                  <span>Edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-danger"
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Hapus Rombongan Belajar',
-                                      message: `Yakin ingin menghapus kelas ${c.name}? Kelas yang masih memiliki siswa terdaftar tidak akan dihapus.`,
-                                      confirmLabel: 'Hapus Kelas',
-                                      danger: true,
-                                      onConfirm: () => router.delete(`/classes/${c.id}`, { preserveScroll: true }),
-                                    })
-                                  }
-                                >
-                                  <Trash size={14} aria-hidden="true" />
-                                  <span>Hapus</span>
-                                </button>
-                              </div>
+                              <RowActionMenu
+                                ariaLabel={`Aksi kelas ${c.name}`}
+                                actions={[
+                                  {
+                                    key: 'edit',
+                                    label: 'Edit',
+                                    iconOnly: true,
+                                    icon: <PencilSimple size={14} aria-hidden="true" />,
+                                    onClick: () => openClassEdit(c),
+                                  },
+                                  {
+                                    key: 'delete',
+                                    label: 'Hapus',
+                                    iconOnly: true,
+                                    tone: 'danger',
+                                    icon: <Trash size={14} aria-hidden="true" />,
+                                    onClick: () =>
+                                      setConfirmState({
+                                        title: 'Hapus Rombongan Belajar',
+                                        message: `Yakin ingin menghapus kelas ${c.name}? Kelas yang masih memiliki siswa terdaftar tidak akan dihapus.`,
+                                        confirmLabel: 'Hapus Kelas',
+                                        danger: true,
+                                        onConfirm: () => void mutate('DELETE', `/classes/${c.id}`),
+                                      }),
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
                         );
@@ -928,14 +1077,15 @@ export default function MasterDataPage() {
               <div className="page-actions panel-table-actions no-print">
                 <button
                   type="button"
-                  className="btn btn-icon-only"
+                  className="btn btn-sm"
                   disabled={cardEntities.length === 0}
                   onClick={() => setPrintPreviewOpen(true)}
                   aria-label="Pratinjau PDF Kartu QR"
                   title="Pratinjau PDF Kartu QR"
                 >
                   <md-ripple />
-                  <FilePdf size={20} className="icon-red" aria-hidden="true" />
+                  <FilePdf size={16} className="icon-red" aria-hidden="true" />
+                  <span>Pratinjau PDF</span>
                 </button>
               </div>
             </div>
@@ -950,20 +1100,42 @@ export default function MasterDataPage() {
                   {cardEntities.map((card) => (
                     <article key={`${effectiveCardTarget}-${card.id}`} className="qr-id-card">
                       <div className="qr-id-card-banner">
-                        <span>{schoolSetting?.name}</span>
+                        <span>{schoolSetting?.name || 'PresensiQR'}</span>
                         <span>{card.badge}</span>
                       </div>
                       <div className="qr-id-card-body">
-                        <QrCodeImage value={card.qrToken} size={96} label={`QR ${card.name}`} />
-                        <div style={{ minInlineSize: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{card.name}</div>
-                          <div className="cell-sub">{card.identifier}</div>
-                          <div className="cell-sub">{card.sub}</div>
+                        <div className="qr-id-card-qr">
+                          <QrCodeImage value={card.qrToken} size={156} label={`QR ${card.name}`} />
+                        </div>
+                        <div className="qr-id-card-meta">
+                          <div className="qr-id-card-name">{card.name}</div>
+                          <div className="qr-id-card-sub">{card.sub}</div>
+                          <div className="qr-id-card-id mono">{card.identifier}</div>
                         </div>
                       </div>
-                      <div className="qr-id-card-foot mono">{card.qrToken}</div>
+                      <div className="qr-id-card-foot">Pindai kartu ini di perangkat PresensiQR</div>
                       {!isWali && (
                         <div className="qr-id-card-actions no-print">
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            title="Unduh kartu QR dalam format JPG"
+                            onClick={() =>
+                              void downloadQrCardImage({
+                                schoolName: schoolSetting?.name ?? 'PresensiQR',
+                                title: card.badge,
+                                name: card.name,
+                                subtitle: card.sub,
+                                metaLabel: card.identifier,
+                                qrToken: card.qrToken,
+                                filename: `kartu-qr-${effectiveCardTarget}-${card.id}`,
+                                format: 'jpeg',
+                              })
+                            }
+                          >
+                            <DownloadSimple size={14} className="icon-teal" aria-hidden="true" />
+                            <span>Unduh JPG</span>
+                          </button>
                           <button
                             type="button"
                             className="btn btn-sm"
@@ -975,12 +1147,12 @@ export default function MasterDataPage() {
                                 confirmLabel: 'Reset QR',
                                 danger: true,
                                 onConfirm: () =>
-                                  router.post(
+                                  void mutate(
+                                    'POST',
                                     effectiveCardTarget === 'teacher'
                                       ? `/teachers/${card.id}/regenerate-qr`
                                       : `/students/${card.id}/regenerate-qr`,
                                     {},
-                                    { preserveScroll: true },
                                   ),
                               })
                             }
@@ -1114,44 +1286,66 @@ export default function MasterDataPage() {
       <NativeDialog
         open={teacherModalOpen}
         onClose={() => setTeacherModalOpen(false)}
-        title={editingTeacher ? 'Edit Data Guru' : 'Tambah Guru Baru'}
+        title={
+          editingTeacher
+            ? isWakaOnly
+              ? `Edit Jabatan & Tugas — ${editingTeacher.name}`
+              : 'Edit Data Guru'
+            : 'Tambah Guru Baru'
+        }
       >
         <form onSubmit={submitTeacher}>
           <div className="form-stack">
-            <div className="field">
-              <label htmlFor="tr-name">Nama Lengkap &amp; Gelar</label>
-              <input
-                id="tr-name"
-                type="text"
-                className="control-input"
-                value={teacherForm.data.name}
-                onChange={(e) => teacherForm.setData('name', e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="tr-nip">PegID</label>
-                <input
-                  id="tr-nip"
-                  type="text"
-                  className="control-input mono"
-                  value={teacherForm.data.nip}
-                  onChange={(e) => teacherForm.setData('nip', e.target.value)}
-                />
-                {teacherForm.errors.nip && <span className="error-msg">{teacherForm.errors.nip}</span>}
-              </div>
-              <div className="field">
-                <label htmlFor="tr-phone">No HP</label>
-                <input
-                  id="tr-phone"
-                  type="text"
-                  className="control-input mono"
-                  value={teacherForm.data.phone}
-                  onChange={(e) => teacherForm.setData('phone', e.target.value)}
-                />
-              </div>
-            </div>
+            {!isWakaOnly && (
+              <>
+                <div className="field">
+                  <label htmlFor="tr-name">Nama Lengkap &amp; Gelar</label>
+                  <input
+                    id="tr-name"
+                    type="text"
+                    className="control-input"
+                    value={teacherForm.data.name}
+                    onChange={(e) => teacherForm.setData('name', e.target.value)}
+                    required
+                  />
+                  {teacherForm.errors.name && <span className="error-msg">{teacherForm.errors.name}</span>}
+                </div>
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="tr-nip">PegID / NIP</label>
+                    <input
+                      id="tr-nip"
+                      type="text"
+                      className="control-input mono"
+                      value={teacherForm.data.nip}
+                      onChange={(e) => teacherForm.setData('nip', e.target.value)}
+                    />
+                    {teacherForm.errors.nip && <span className="error-msg">{teacherForm.errors.nip}</span>}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="tr-nuptk">NUPTK</label>
+                    <input
+                      id="tr-nuptk"
+                      type="text"
+                      className="control-input mono"
+                      value={teacherForm.data.nuptk}
+                      onChange={(e) => teacherForm.setData('nuptk', e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="tr-phone">No HP</label>
+                  <input
+                    id="tr-phone"
+                    type="text"
+                    className="control-input mono"
+                    value={teacherForm.data.phone}
+                    onChange={(e) => teacherForm.setData('phone', e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
             <div className="field">
               <label htmlFor="tr-pos">Jabatan</label>
               <select
@@ -1176,11 +1370,164 @@ export default function MasterDataPage() {
               </select>
               {teacherForm.errors.position && <span className="error-msg">{teacherForm.errors.position}</span>}
             </div>
+
+            <div className="field">
+              <label htmlFor="tr-tasks">Tugas Tambahan</label>
+              {isAdmin && (
+                <label className="checkbox-pill" style={{ justifySelf: 'start', marginBottom: '0.35rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={teacherForm.data.additional_tasks.some(
+                      (t) => t.toLowerCase() === 'waka kurikulum',
+                    )}
+                    onChange={(e) => {
+                      if (e.target.checked) addAdditionalTask('Waka Kurikulum');
+                      else {
+                        teacherForm.setData(
+                          'additional_tasks',
+                          teacherForm.data.additional_tasks.filter(
+                            (t) => t.toLowerCase() !== 'waka kurikulum',
+                          ),
+                        );
+                      }
+                    }}
+                  />
+                  <span>Waka Kurikulum (kelola jadwal &amp; kalender)</span>
+                </label>
+              )}
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <input
+                  id="tr-tasks"
+                  type="text"
+                  className="control-input"
+                  placeholder="Tambah tugas lain, lalu tekan Tambah"
+                  value={taskDraft}
+                  onChange={(e) => setTaskDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addAdditionalTask(taskDraft);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => addAdditionalTask(taskDraft)}
+                >
+                  Tambah
+                </button>
+              </div>
+              {teacherForm.data.additional_tasks.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.4rem' }}>
+                  {teacherForm.data.additional_tasks.map((task) => {
+                    const lockedWaka = isWakaOnly && task.toLowerCase() === 'waka kurikulum';
+                    return (
+                      <span key={task} className="status-tag" data-tone="info">
+                        <span>{task}</span>
+                        {!lockedWaka && (
+                          <button
+                            type="button"
+                            onClick={() => removeAdditionalTask(task)}
+                            aria-label={`Hapus tugas ${task}`}
+                            style={{
+                              border: 0,
+                              background: 'transparent',
+                              cursor: 'pointer',
+                              padding: '0 0 0 0.25rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {teacherForm.errors.additional_tasks && (
+                <span className="error-msg">{teacherForm.errors.additional_tasks}</span>
+              )}
+            </div>
           </div>
           <div className="dialog-footer dialog-footer-inline">
             <button type="button" className="btn" onClick={() => setTeacherModalOpen(false)}>Batal</button>
             <button type="submit" className="btn btn-primary" disabled={teacherForm.processing}>
               <span>{teacherForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
+            </button>
+          </div>
+        </form>
+      </NativeDialog>
+
+      <NativeDialog
+        open={accountModalTeacher !== null}
+        onClose={() => setAccountModalTeacher(null)}
+        title={accountModalTeacher ? `Buat Akun — ${accountModalTeacher.name}` : 'Buat Akun Guru'}
+      >
+        <form onSubmit={submitTeacherAccount}>
+          <div className="form-stack">
+            <div className="field">
+              <label htmlFor="ta-username">Nama Pengguna (PegID / NUPTK)</label>
+              <input
+                id="ta-username"
+                type="text"
+                className="control-input mono"
+                value={accountModalTeacher ? accountModalTeacher.nip || accountModalTeacher.nuptk || '' : ''}
+                readOnly
+              />
+              {(teacherAccountForm.errors as Record<string, string>).username && (
+                <span className="error-msg">{(teacherAccountForm.errors as Record<string, string>).username}</span>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="ta-role">Peran Akun</label>
+              <select
+                id="ta-role"
+                className="control-input"
+                value={teacherAccountForm.data.role}
+                onChange={(e) => teacherAccountForm.setData('role', e.target.value as 'guru' | 'wali_kelas')}
+              >
+                <option value="guru">Guru</option>
+                <option value="wali_kelas">Wali Kelas</option>
+              </select>
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="ta-pass">Kata Sandi (min. 6 karakter)</label>
+                <input
+                  id="ta-pass"
+                  type="password"
+                  className="control-input"
+                  value={teacherAccountForm.data.password}
+                  onChange={(e) => teacherAccountForm.setData('password', e.target.value)}
+                  minLength={6}
+                  required
+                />
+                {teacherAccountForm.errors.password && (
+                  <span className="error-msg">{teacherAccountForm.errors.password}</span>
+                )}
+              </div>
+              <div className="field">
+                <label htmlFor="ta-pin">PIN Pemindai QR (opsional)</label>
+                <input
+                  id="ta-pin"
+                  type="password"
+                  className="control-input mono"
+                  value={teacherAccountForm.data.kiosk_pin}
+                  onChange={(e) => teacherAccountForm.setData('kiosk_pin', e.target.value)}
+                  minLength={4}
+                />
+                {teacherAccountForm.errors.kiosk_pin && (
+                  <span className="error-msg">{teacherAccountForm.errors.kiosk_pin}</span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="dialog-footer dialog-footer-inline">
+            <button type="button" className="btn" onClick={() => setAccountModalTeacher(null)}>Batal</button>
+            <button type="submit" className="btn btn-primary" disabled={teacherAccountForm.processing}>
+              <span>{teacherAccountForm.processing ? 'Membuat...' : 'Buat Akun'}</span>
             </button>
           </div>
         </form>

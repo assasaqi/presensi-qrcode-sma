@@ -1,19 +1,27 @@
-import { router, usePage } from '@inertiajs/react';
 import { CheckCircle, Info, WarningCircle } from '@phosphor-icons/react';
+import { useRouter } from '@tanstack/react-router';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { usePage } from '../lib/navigation';
+import { clearFlashMessage, useFlashState } from '../lib/queryClient';
 import { SharedPageProps } from '../types/attendance';
 import { AppMobileNav, AppSidebar, AppTopbar } from './AppHeader';
+import { AppUpdateDialog } from './AppUpdateDialog';
+import { UnsupportedViewportNotice } from './UnsupportedViewportNotice';
 
 interface KioskShellContextValue {
   kioskLocked: boolean;
   setKioskLocked: (locked: boolean) => void;
   registerUnlockHandler: (handler: (() => void) | null) => void;
+  topbarAccessorySlot: HTMLElement | null;
+  setTopbarAccessorySlot: (element: HTMLDivElement | null) => void;
 }
 
 const KioskShellContext = createContext<KioskShellContextValue>({
   kioskLocked: false,
   setKioskLocked: () => undefined,
   registerUnlockHandler: () => undefined,
+  topbarAccessorySlot: null,
+  setTopbarAccessorySlot: () => undefined,
 });
 
 export function useKioskShell() {
@@ -22,34 +30,32 @@ export function useKioskShell() {
 
 export function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const { props, url } = usePage<SharedPageProps>();
+  const router = useRouter();
+  const flashState = useFlashState();
   const { flash } = props;
 
   const [kioskLocked, setKioskLocked] = useState(false);
+  const [topbarAccessorySlot, setTopbarAccessorySlot] = useState<HTMLDivElement | null>(null);
   const [dismissedFlashKey, setDismissedFlashKey] = useState<string | null>(null);
   const [flashVisit, setFlashVisit] = useState(0);
   const unlockHandlerRef = useRef<(() => void) | null>(null);
 
-  // Setiap navigasi Inertia dihitung sebagai kejadian baru, sehingga pesan flash
-  // yang teksnya sama tetap muncul lagi dan timer hilangnya di-reset.
-  useEffect(() => router.on('navigate', () => setFlashVisit((count) => count + 1)), []);
+  useEffect(() => router.subscribe('onResolved', () => setFlashVisit((count) => count + 1)), [router]);
 
-  const flashKey = `${flashVisit}|${flash.success ?? ''}|${flash.warning ?? ''}|${flash.error ?? ''}`;
+  const flashKey = `${flashVisit}|${flashState.seq}|${flash.success ?? ''}|${flash.warning ?? ''}|${flash.error ?? ''}`;
   const hasFlash = Boolean(flash?.success || flash?.warning || flash?.error);
   const showFlash = hasFlash && dismissedFlashKey !== flashKey;
 
   useEffect(() => {
-    if (!hasFlash) {
-      setDismissedFlashKey(null);
-    }
+    if (!hasFlash) setDismissedFlashKey(null);
   }, [hasFlash, flashKey]);
 
   useEffect(() => {
     if (!showFlash) return;
-
     const timeout = window.setTimeout(() => {
       setDismissedFlashKey(flashKey);
+      clearFlashMessage();
     }, 4000);
-
     return () => window.clearTimeout(timeout);
   }, [showFlash, flashKey]);
 
@@ -61,19 +67,34 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
   const isKioskPage = currentPath.startsWith('/kiosk');
   const effectiveLocked = isKioskPage && kioskLocked;
   const currentUser = props.auth.user;
-  const showMobileNav = currentUser != null && currentUser.role !== 'guru' && !effectiveLocked;
+  const showMobileNav = currentUser != null && !effectiveLocked;
 
   const handleRequestUnlock = useCallback(() => {
     unlockHandlerRef.current?.();
   }, []);
 
   return (
-    <KioskShellContext.Provider value={{ kioskLocked: effectiveLocked, setKioskLocked, registerUnlockHandler }}>
+    <KioskShellContext.Provider
+      value={{
+        kioskLocked: effectiveLocked,
+        setKioskLocked,
+        registerUnlockHandler,
+        topbarAccessorySlot,
+        setTopbarAccessorySlot,
+      }}
+    >
+      <UnsupportedViewportNotice />
+      <AppUpdateDialog kioskLocked={effectiveLocked} />
+
       <div className="app-shell" data-kiosk-locked={effectiveLocked ? 'true' : undefined}>
         {!effectiveLocked && <AppSidebar />}
 
         <div className={showMobileNav ? 'workspace-column has-mobile-bottom-nav' : 'workspace-column'}>
-          <AppTopbar kioskLocked={effectiveLocked} onRequestUnlock={handleRequestUnlock} />
+          <AppTopbar
+            kioskLocked={effectiveLocked}
+            onRequestUnlock={handleRequestUnlock}
+            topbarSlotRef={setTopbarAccessorySlot}
+          />
 
           {showFlash && (
             <div className="flash-toast-stack no-print">

@@ -1,16 +1,33 @@
+import { parseAdditionalTasks } from './context';
 import { isoToIsoString } from './time';
 import type {
   AcademicYearRow,
   AttendanceLogRow,
   AttendanceRow,
   AttendanceRuleRow,
+  CalendarEventRow,
   ClassRow,
   HolidayRow,
   SchoolSettingRow,
   StudentRow,
+  TeacherPicketScheduleRow,
   TeacherRow,
   UserRow,
 } from './types';
+
+export function stripInactiveSuffix(position: string | null | undefined): string | null {
+  if (!position) return null;
+  const cleaned = position.trim().replace(/\s*\(\s*nonaktif\s*\)\s*$/iu, '').trim();
+  return cleaned !== '' ? cleaned : null;
+}
+
+export function teacherPositionLabel(t: Pick<TeacherRow, 'position' | 'is_active'>): string {
+  let pos = String(t.position ?? '').trim();
+  if (t.is_active) {
+    pos = stripInactiveSuffix(pos) ?? '';
+  }
+  return pos !== '' ? pos : 'Guru';
+}
 
 export function serializeAcademicYear(year: AcademicYearRow) {
   return {
@@ -41,7 +58,8 @@ export function serializeTeacher(t: TeacherRow, includeQrToken = true) {
     nip: t.nip ?? '',
     nuptk: t.nuptk ?? '',
     name: t.name,
-    position: t.position,
+    position: teacherPositionLabel(t),
+    additionalTasks: parseAdditionalTasks(t.additional_tasks),
     phone: t.phone ?? '',
     qrToken: includeQrToken ? t.qr_token : '',
     isActive: Boolean(t.is_active),
@@ -90,9 +108,42 @@ export function serializeHoliday(h: HolidayRow) {
   return {
     id: Number(h.id),
     date: h.date ?? '',
+    endDate: h.end_date ?? h.date ?? '',
     name: h.name,
     description: h.description ?? '',
     isNational: Boolean(h.is_national),
+  };
+}
+
+export function serializeCalendarEvent(e: CalendarEventRow) {
+  return {
+    id: Number(e.id),
+    startDate: e.start_date ?? '',
+    endDate: e.end_date ?? e.start_date ?? '',
+    title: e.title,
+    category: e.category,
+    description: e.description ?? '',
+    source: e.source ?? '',
+    academicYear: e.academic_year ?? '',
+  };
+}
+
+export function serializePicketSchedule(
+  row: TeacherPicketScheduleRow & {
+    teachers?: { name: string; nip: string | null; is_active: boolean } | { name: string; nip: string | null; is_active: boolean }[] | null;
+  },
+) {
+  const teacher = Array.isArray(row.teachers) ? (row.teachers[0] ?? null) : row.teachers;
+  return {
+    id: Number(row.id),
+    teacherId: Number(row.teacher_id),
+    teacherName: teacher?.name ?? '-',
+    teacherNip: teacher?.nip ?? null,
+    teacherActive: teacher ? Boolean(teacher.is_active) : null,
+    dayOfWeek: Number(row.day_of_week),
+    jamMasuk: row.jam_masuk ?? null,
+    jamPulang: row.jam_pulang ?? null,
+    kegiatan: row.kegiatan ?? null,
   };
 }
 
@@ -138,6 +189,9 @@ export function serializeSchoolSetting(s: SchoolSettingRow) {
       // keep default
     }
   }
+  const siteKey = (s.recaptcha_site_key ?? '').trim();
+  const hasSecret = Boolean((s.recaptcha_secret_key ?? '').trim());
+  const recaptchaEnabled = Boolean(s.recaptcha_enabled);
   return {
     id: Number(s.id),
     name: s.name,
@@ -149,5 +203,17 @@ export function serializeSchoolSetting(s: SchoolSettingRow) {
     timezone: s.timezone,
     operationalDays: days,
     scanCooldownMinutes: Number(s.scan_cooldown_minutes),
+    picketLocationEnabled: Boolean(s.picket_location_enabled),
+    locationLatitude: s.location_latitude !== null && s.location_latitude !== undefined && s.location_latitude !== ''
+      ? Number(s.location_latitude)
+      : null,
+    locationLongitude: s.location_longitude !== null && s.location_longitude !== undefined && s.location_longitude !== ''
+      ? Number(s.location_longitude)
+      : null,
+    locationRadiusMeters: Number(s.location_radius_meters) || 100,
+    recaptchaEnabled,
+    recaptchaSiteKey: siteKey,
+    hasRecaptchaSecret: hasSecret,
+    recaptchaActive: recaptchaEnabled && siteKey !== '' && hasSecret,
   };
 }

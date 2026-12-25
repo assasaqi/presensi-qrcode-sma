@@ -1,5 +1,5 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
+  ChartBar,
   Plus,
   Trash,
   Warning,
@@ -7,6 +7,7 @@ import {
 import { FormEvent, useMemo, useState } from 'react';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
+import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { teacherToneStyle } from '../services/scheduleColor';
 import { SharedPageProps } from '../types/attendance';
@@ -144,6 +145,7 @@ function buildClassOptions(classes: string[], schedules: ScheduleRow[]): string[
 
 export default function TeachingSchedulePage() {
   const { props } = usePage<TeachingScheduleProps>();
+  const { mutate } = useAppNavigation();
   const { schedules, teachers, classes, schoolSetting, activeAcademicYear } = props;
 
   const [search, setSearch] = useState('');
@@ -433,6 +435,10 @@ export default function TeachingSchedulePage() {
           )}
 
           <div className="schedule-toolbar-actions">
+            <Link href="/teaching-schedules/recap" className="btn btn-tonal">
+              <ChartBar size={18} className="icon-pink" aria-hidden="true" />
+              <span>Rekap Jam</span>
+            </Link>
             <button type="button" className="btn btn-primary" onClick={() => openCreate()}>
               <Plus size={18} aria-hidden="true" />
               <span>Tambah Jadwal</span>
@@ -708,9 +714,7 @@ export default function TeachingSchedulePage() {
                     confirmLabel: 'Hapus',
                     danger: true,
                     onConfirm: () =>
-                      router.delete(`/teaching-schedules/${target.id}`, {
-                        preserveScroll: true,
-                      }),
+                      void mutate('DELETE', `/teaching-schedules/${target.id}`),
                   });
                 }}
               >

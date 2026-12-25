@@ -1,43 +1,30 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@material/web/ripple/ripple.js';
 import '@material/web/divider/divider.js';
 import './styles/tokens.css';
 import './styles/app.css';
-import { AuthenticatedLayout } from './components/AuthenticatedLayout';
+import { router } from './router';
+import { initHorizontalActionSwipe } from './services/swipeScroll';
 
-type PageModule = {
-  default: React.ComponentType<unknown> & {
-    layout?: (page: React.ReactNode) => React.ReactNode;
-  };
-};
+initHorizontalActionSwipe();
 
-const pageLoaders = import.meta.glob('./pages/**/*.tsx') as Record<string, () => Promise<PageModule>>;
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // Abaikan jika browser menolak registrasi SW pada origin/mode saat ini.
+    });
+  });
+}
 
-createInertiaApp({
-  title: (title) => (title ? `${title} — PresensiQR` : 'PresensiQR'),
-  resolve: async (name) => {
-    const loader = pageLoaders[`./pages/${name}.tsx`];
-    if (!loader) {
-      throw new Error(`Inertia page not found: ${name}`);
-    }
-    const page = await loader();
-    if (name !== 'LoginPage' && !page.default.layout) {
-      page.default.layout = (node: React.ReactNode) => <AuthenticatedLayout>{node}</AuthenticatedLayout>;
-    }
-    return page.default;
-  },
-  setup({ el, App, props }) {
-    createRoot(el).render(
-      <StrictMode>
-        <App {...props} />
-      </StrictMode>,
-    );
-  },
-  progress: {
-    color: '#2f5d18',
-    showSpinner: true,
-    delay: 120,
-  },
-});
+const rootElement = document.getElementById('app');
+if (!rootElement) {
+  throw new Error('Root element #app tidak ditemukan.');
+}
+
+createRoot(rootElement).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);

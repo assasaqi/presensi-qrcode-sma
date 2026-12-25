@@ -1,7 +1,8 @@
 import type { Ctx } from '../context';
 import { chunk, selectAll } from '../db';
+import { findHolidaysInRange, holidayEndDate } from '../holiday';
 import { dateStr, daysInMonth, formatDateId, formatMonthId, isoDayFromDate, monthRange } from '../time';
-import type { AttendanceRow, HolidayRow, SchoolSettingRow, StudentRow, TeacherRow } from '../types';
+import type { AttendanceRow, SchoolSettingRow, StudentRow, TeacherRow } from '../types';
 import { operationalDays } from '../pages/shared';
 import type { DocumentPage } from './types';
 
@@ -59,8 +60,7 @@ export function isNonWorkingDay(dayDate: string, holidayDates: Set<string>, opDa
 }
 
 export async function monthHolidayDates(ctx: Ctx, start: string, end: string): Promise<Set<string>> {
-  const { data } = await ctx.db.from('holidays').select('date').gte('date', start).lte('date', end).order('date');
-  return new Set(((data ?? []) as { date: string }[]).map((h) => h.date));
+  return holidaysInRange(ctx, start, end);
 }
 
 /** Dataset rekap bulanan pribadi guru (format sama dengan ekspor portal Guru). */
@@ -318,6 +318,16 @@ export function buildMonthlyMatrix(input: MonthlyExportInput): MonthlyMatrixResu
 }
 
 export async function holidaysInRange(ctx: Ctx, start: string, end: string): Promise<Set<string>> {
-  const rows = await selectAll<HolidayRow>(() => ctx.db.from('holidays').select('*').gte('date', start).lte('date', end).order('date').order('id') as never);
-  return new Set(rows.map((h) => h.date));
+  const rows = await findHolidaysInRange(ctx.db, start, end);
+  const dates = new Set<string>();
+  for (const h of rows) {
+    const startMs = Date.parse(`${h.date}T00:00:00Z`);
+    const endMs = Date.parse(`${holidayEndDate(h)}T00:00:00Z`);
+    const minMs = Math.max(startMs, Date.parse(`${start}T00:00:00Z`));
+    const maxMs = Math.min(endMs, Date.parse(`${end}T00:00:00Z`));
+    for (let ms = minMs; ms <= maxMs; ms += 86400_000) {
+      dates.add(new Date(ms).toISOString().slice(0, 10));
+    }
+  }
+  return dates;
 }

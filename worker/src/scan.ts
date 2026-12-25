@@ -1,10 +1,10 @@
 import { getSetting, type Ctx } from './context';
+import { findHolidayOnDate } from './holiday';
 import { nowInTz } from './time';
 import type {
   AttendanceRow,
   AttendanceRuleRow,
   AuthUser,
-  HolidayRow,
   SchoolSettingRow,
   StudentRow,
   TeacherRow,
@@ -125,8 +125,7 @@ export async function processScan(
   }
 
   // Langkah 3: hari libur, hari operasional, aturan jam
-  const holidayRes = await db.from('holidays').select('*').eq('date', today).limit(1).maybeSingle();
-  const holiday = holidayRes.data as HolidayRow | null;
+  const holiday = await findHolidayOnDate(db, today);
   if (holiday) {
     return {
       httpStatus: 422,
@@ -155,6 +154,38 @@ export async function processScan(
       httpStatus: 422,
       body: errorResult(422, 'RULE_NOT_FOUND', 'err', 'Jam Presensi Belum Diatur', 'Jam presensi belum diatur. Hubungi admin sekolah.', currentTime, base),
     };
+  }
+
+  // Langkah 3b: jika sekolah/guru sudah memakai jadwal mengajar, tolak scan guru di hari tanpa jadwal mengajar/piket.
+  if (entityType === 'teacher') {
+    const anyTeachRes = await db.from('teaching_schedules').select('id, day_of_week').eq('teacher_id', entityId);
+    const anyTeachRows = (anyTeachRes.data ?? []) as { id: number; day_of_week: number }[];
+    if (anyTeachRows.length > 0) {
+      const hasTeachToday = anyTeachRows.some((r) => Number(r.day_of_week) === dayOfWeek);
+      if (!hasTeachToday) {
+        const picketTodayRes = await db
+          .from('teacher_picket_schedules')
+          .select('id')
+          .eq('teacher_id', entityId)
+          .eq('day_of_week', dayOfWeek)
+          .limit(1)
+          .maybeSingle();
+        if (!picketTodayRes.data) {
+          return {
+            httpStatus: 422,
+            body: errorResult(
+              422,
+              'NO_TEACHING_SCHEDULE',
+              'warn',
+              'Tidak Ada Jadwal Hari Ini',
+              'Guru tidak memiliki jadwal mengajar atau piket pada hari ini.',
+              currentTime,
+              base,
+            ),
+          };
+        }
+      }
+    }
   }
 
   // Langkah 4-10

@@ -1,10 +1,14 @@
+import type { Db } from './db';
+
 export interface Env {
-  SUPABASE_URL: string;
-  SUPABASE_SECRET_KEY: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SECRET_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  LOCAL_DB?: Db;
   ASSETS: Fetcher;
 }
 
-export type Role = 'admin' | 'piket' | 'wali_kelas' | 'guru';
+export type Role = 'admin' | 'piket' | 'wali_kelas' | 'guru' | 'kepala_madrasah';
 export type AttendableType = 'teacher' | 'student';
 export type AttendanceStatus = 'hadir' | 'terlambat' | 'sakit' | 'izin' | 'dinas' | 'alpa';
 
@@ -19,6 +23,13 @@ export interface SchoolSettingRow {
   timezone: string;
   operational_days: number[] | string;
   scan_cooldown_minutes: number;
+  picket_location_enabled?: boolean;
+  location_latitude?: number | string | null;
+  location_longitude?: number | string | null;
+  location_radius_meters?: number | null;
+  recaptcha_enabled?: boolean;
+  recaptcha_site_key?: string | null;
+  recaptcha_secret_key?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -38,6 +49,7 @@ export interface TeacherRow {
   nuptk: string | null;
   name: string;
   position: string;
+  additional_tasks?: string[] | string | null;
   phone: string | null;
   photo_path: string | null;
   qr_token: string;
@@ -89,9 +101,21 @@ export interface AttendanceRuleRow {
 export interface HolidayRow {
   id: number;
   date: string;
+  end_date?: string | null;
   name: string;
   description: string | null;
   is_national: boolean;
+}
+
+export interface CalendarEventRow {
+  id: number;
+  start_date: string;
+  end_date: string;
+  title: string;
+  category: string;
+  description: string | null;
+  source: string | null;
+  academic_year: string | null;
 }
 
 export interface AttendanceRow {
@@ -129,6 +153,15 @@ export interface TeachingScheduleRow {
   keterangan: string | null;
 }
 
+export interface TeacherPicketScheduleRow {
+  id: number;
+  teacher_id: number;
+  day_of_week: number;
+  jam_masuk: string | null;
+  jam_pulang: string | null;
+  kegiatan: string | null;
+}
+
 export interface AuthUser {
   id: number;
   name: string;
@@ -138,6 +171,8 @@ export interface AuthUser {
   kiosk_pin_hash: string | null;
   is_active: boolean;
   homeroomClassIds: number[];
+  additionalTasks: string[];
+  isWakaKurikulum: boolean;
 }
 
 export interface PageResult {

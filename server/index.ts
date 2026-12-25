@@ -31,11 +31,14 @@ const SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=()',
+  'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=()',
   'Content-Security-Policy':
     "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; " +
-    "script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
-    "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; " +
+    "frame-src 'self' https://challenges.cloudflare.com; " +
+    "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; " +
+    "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
+    "img-src 'self' data: blob:; " +
+    "media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; " +
     "worker-src 'self' blob:; object-src 'none'",
 };
 

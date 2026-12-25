@@ -1,5 +1,7 @@
 import {
+  ensureCsrfCookie,
   homePathForRole,
+  jsonResponse,
   pageResponse,
   redirectResponse,
   type Ctx,
@@ -14,18 +16,42 @@ export interface RespondOptions {
 }
 
 /**
- * Tiru `back()->with(...)` Laravel:
- *  - request Inertia → 200 JSON halaman tujuan + flash (shim tidak me-remount bila komponen sama)
- *  - request biasa    → 303 redirect ke halaman tujuan
+ * Mengembalikan respons mutasi sesuai klien:
+ *  - request TanStack / JSON API (`wantsJson`) → 200 JSON { ok, tone, message, flash, redirectTo }
+ *  - request Inertia legacy (`wantsInertia`)   → 200 JSON halaman tujuan + flash
+ *  - request form browser biasa              → 303 redirect ke halaman tujuan
  */
 export async function respondBack(ctx: Ctx, opts: RespondOptions = {}): Promise<Response> {
   const fallback = ctx.user ? homePathForRole(ctx.user.role) : '/login';
   const target = opts.target ?? currentPageUrlSafe(ctx, fallback);
   const flash = opts.flash ?? null;
+
   if (ctx.wantsInertia) {
     const page = await renderPath(ctx, target, { flash });
     return pageResponse(ctx, page, { flash });
   }
+
+  if (ctx.wantsJson) {
+    ensureCsrfCookie(ctx);
+    const tone = flash?.error ? 'err' : flash?.warning ? 'warn' : 'ok';
+    const message = flash?.error ?? flash?.warning ?? flash?.success ?? null;
+    return jsonResponse(
+      ctx,
+      {
+        ok: tone !== 'err',
+        tone,
+        message,
+        flash: {
+          success: flash?.success ?? null,
+          warning: flash?.warning ?? null,
+          error: flash?.error ?? null,
+        },
+        redirectTo: opts.target ?? null,
+      },
+      tone === 'err' ? 422 : 200,
+    );
+  }
+
   return redirectResponse(ctx, target, 303);
 }
 

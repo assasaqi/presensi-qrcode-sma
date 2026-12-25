@@ -16,10 +16,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true,
-    "paths": {
-      "@inertiajs/react": ["./resources/js/lib/inertia.tsx"]
-    }
+    "noUncheckedSideEffectImports": true
   },
   "include": ["resources/js"]
 }

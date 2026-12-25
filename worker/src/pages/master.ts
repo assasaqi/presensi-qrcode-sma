@@ -18,7 +18,7 @@ import type {
 import { baseProps, loadClasses, loadTeachersForMaster, mapClass } from './shared';
 
 export type MasterTab = 'students' | 'teachers' | 'classes' | 'cards';
-export type SettingsTab = 'school' | 'operational' | 'users' | 'holidays' | 'rules' | 'academic-years';
+export type SettingsTab = 'school' | 'operational' | 'users' | 'security' | 'holidays' | 'rules' | 'academic-years';
 
 async function loadAcademicYears(ctx: Ctx, activeOnly = false): Promise<AcademicYearRow[]> {
   return selectAll<AcademicYearRow>(() => {
@@ -37,7 +37,7 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
   const isWali = user.role === 'wali_kelas';
   const base = await baseProps(ctx);
 
-  if (isWali) {
+  if (isWali && tab === 'cards') {
     const allowed = user.homeroomClassIds;
     const classes = await loadClasses(ctx, { withTeacher: false, homeroomClassIds: allowed });
     const students = await selectAll<StudentRow>(() =>
@@ -56,15 +56,33 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
       classes: classes.map((c) => mapClass(c, false)),
       teachers: [],
       students: students.map((s) => serializeStudent(s)),
+      teacherAccountIds: [],
     };
   }
 
-  const [academicYears, classes, teachers, students] = await Promise.all([
+  // Waka Kurikulum (non-admin) pada tab Guru hanya mengelola jabatan & tugas tambahan.
+  if (user.role !== 'admin' && user.isWakaKurikulum && tab === 'teachers') {
+    const teachers = await loadTeachersForMaster(ctx);
+    return {
+      ...base,
+      initialTab: 'teachers',
+      academicYears: [],
+      classes: [],
+      teachers: teachers.map((t) => serializeTeacher(t, false)),
+      students: [],
+      teacherAccountIds: [],
+    };
+  }
+
+  const [academicYears, classes, teachers, students, userAccounts] = await Promise.all([
     loadAcademicYears(ctx),
     loadClasses(ctx, { withTeacher: false }),
     loadTeachersForMaster(ctx),
     selectAll<StudentRow>(() =>
       ctx.db.from('students').select('*').order('is_active', { ascending: false }).order('name').order('id') as never,
+    ),
+    selectAll<{ teacher_id: number | null }>(() =>
+      ctx.db.from('users').select('teacher_id').not('teacher_id', 'is', null).order('id') as never,
     ),
   ]);
 
@@ -75,6 +93,7 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
     classes: classes.map((c) => mapClass(c, false)),
     teachers: teachers.map((t) => serializeTeacher(t)),
     students: students.map((s) => serializeStudent(s)),
+    teacherAccountIds: userAccounts.map((u) => Number(u.teacher_id)).filter((id) => Number.isFinite(id)),
   };
 }
 
