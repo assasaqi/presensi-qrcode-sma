@@ -1,0 +1,100 @@
+import { type Ctx } from '../context';
+import { selectAll } from '../db';
+import {
+  serializeAcademicYear,
+  serializeHoliday,
+  serializeRule,
+  serializeStudent,
+  serializeTeacher,
+  serializeUser,
+} from '../serialize';
+import type {
+  AcademicYearRow,
+  AttendanceRuleRow,
+  HolidayRow,
+  StudentRow,
+  UserRow,
+} from '../types';
+import { baseProps, loadClasses, loadTeachersForMaster, mapClass } from './shared';
+
+export type MasterTab = 'students' | 'teachers' | 'classes' | 'cards';
+export type SettingsTab = 'school' | 'operational' | 'users' | 'holidays' | 'rules' | 'academic-years';
+
+async function loadAcademicYears(ctx: Ctx, activeOnly = false): Promise<AcademicYearRow[]> {
+  return selectAll<AcademicYearRow>(() => {
+    let q = ctx.db.from('academic_years').select('*');
+    if (activeOnly) {
+      q = q.eq('is_active', true).order('id');
+    } else {
+      q = q.order('is_active', { ascending: false }).order('id', { ascending: false });
+    }
+    return q as never;
+  });
+}
+
+export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<string, unknown>> {
+  const user = ctx.user!;
+  const isWali = user.role === 'wali_kelas';
+  const base = await baseProps(ctx);
+
+  if (isWali) {
+    const allowed = user.homeroomClassIds;
+    const classes = await loadClasses(ctx, { withTeacher: false, homeroomClassIds: allowed });
+    const students = await selectAll<StudentRow>(() =>
+      ctx.db
+        .from('students')
+        .select('*')
+        .in('class_id', allowed.length ? allowed : [-1])
+        .eq('is_active', true)
+        .order('name')
+        .order('id') as never,
+    );
+    return {
+      ...base,
+      initialTab: 'cards',
+      academicYears: (await loadAcademicYears(ctx, true)).map(serializeAcademicYear),
+      classes: classes.map((c) => mapClass(c, false)),
+      teachers: [],
+      students: students.map((s) => serializeStudent(s)),
+    };
+  }
+
+  const [academicYears, classes, teachers, students] = await Promise.all([
+    loadAcademicYears(ctx),
+    loadClasses(ctx, { withTeacher: false }),
+    loadTeachersForMaster(ctx),
+    selectAll<StudentRow>(() =>
+      ctx.db.from('students').select('*').order('is_active', { ascending: false }).order('name').order('id') as never,
+    ),
+  ]);
+
+  return {
+    ...base,
+    initialTab: tab,
+    academicYears: academicYears.map(serializeAcademicYear),
+    classes: classes.map((c) => mapClass(c, false)),
+    teachers: teachers.map((t) => serializeTeacher(t)),
+    students: students.map((s) => serializeStudent(s)),
+  };
+}
+
+export async function renderSettings(ctx: Ctx, tab: SettingsTab): Promise<Record<string, unknown>> {
+  const [academicYears, rulesRes, holidaysRes, usersRes, teachers] = await Promise.all([
+    loadAcademicYears(ctx),
+    ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
+    selectAll<HolidayRow>(() => ctx.db.from('holidays').select('*').order('date').order('id') as never),
+    selectAll<UserRow>(() => ctx.db.from('users').select('*').order('role').order('name').order('id') as never),
+    loadTeachersForMaster(ctx),
+  ]);
+
+  const base = await baseProps(ctx);
+  return {
+    ...base,
+    initialTab: tab,
+    academicYears: academicYears.map(serializeAcademicYear),
+    rules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
+    holidays: holidaysRes.map(serializeHoliday),
+    users: usersRes.map(serializeUser),
+    teachers: teachers.map((t) => serializeTeacher(t, false)),
+  };
+}

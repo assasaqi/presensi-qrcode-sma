@@ -1,0 +1,87 @@
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// Dibatasi agar tetap nyaman di CPU limit Workers Free (10 ms/invocation).
+export const PBKDF2_ITERATIONS = 50_000;
+
+export function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+export function fromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export function toBase64Url(bytes: Uint8Array): string {
+  return toBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function randomBytes(length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return bytes;
+}
+
+export function randomToken(length = 32): string {
+  return toBase64Url(randomBytes(length));
+}
+
+export function utf8(value: string): Uint8Array {
+  return encoder.encode(value);
+}
+
+export function fromUtf8(bytes: Uint8Array): string {
+  return decoder.decode(bytes);
+}
+
+export async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', utf8(value) as BufferSource);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function deriveBits(secret: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  const keyMaterial = await crypto.subtle.importKey('raw', utf8(secret) as BufferSource, 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+/** Hash rahasia (password / PIN) format: pbkdf2$iterasi$saltB64$hashB64 */
+export async function hashSecret(secret: string, iterations = PBKDF2_ITERATIONS): Promise<string> {
+  const salt = randomBytes(16);
+  const hash = await deriveBits(secret, salt, iterations);
+  return `pbkdf2$${iterations}$${toBase64(salt)}$${toBase64(hash)}`;
+}
+
+export async function verifySecret(secret: string, stored: string | null | undefined): Promise<boolean> {
+  if (!stored) return false;
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 1000 || iterations > 1_000_000) return false;
+  try {
+    const salt = fromBase64(parts[2]);
+    const expected = fromBase64(parts[3]);
+    const actual = await deriveBits(secret, salt, iterations);
+    return timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}

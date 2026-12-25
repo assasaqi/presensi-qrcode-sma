@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { hashSecret, verifySecret } from './crypto';
+
+describe('hashSecret / verifySecret', () => {
+  it('hash memakai format pbkdf2$iterasi$salt$hash dan bisa diverifikasi', async () => {
+    const hash = await hashSecret('Rahasia123!', 1000);
+    expect(hash).toMatch(/^pbkdf2\$1000\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/);
+    expect(await verifySecret('Rahasia123!', hash)).toBe(true);
+    expect(await verifySecret('Salah123!', hash)).toBe(false);
+  });
+
+  it('menolak nilai tersimpan yang tidak valid', async () => {
+    expect(await verifySecret('apa saja', null)).toBe(false);
+    expect(await verifySecret('apa saja', 'plain-text')).toBe(false);
+    expect(await verifySecret('apa saja', 'pbkdf2$abc$c2FsdA==$aGFzaA==')).toBe(false);
+    expect(await verifySecret('apa saja', 'pbkdf2$99999999$c2FsdA==$aGFzaA==')).toBe(false);
+  });
+});

@@ -1,0 +1,932 @@
+import { getSetting, HttpError, requireUser, type Ctx } from '../context';
+import { hashSecret } from '../crypto';
+import { LOGO_BUCKET } from '../export/logo';
+import type {
+  AcademicYearRow,
+  AttendanceRuleRow,
+  HolidayRow,
+  Role,
+  StudentRow,
+  TeacherRow,
+  UserRow,
+} from '../types';
+import {
+  arrayValue,
+  boolOr,
+  failure,
+  has,
+  intOrNull,
+  isHHmm,
+  rawText,
+  readBody,
+  text,
+  timeToMinutes,
+  type Data,
+} from '../validate';
+import { removeStoredLogo } from './exports';
+import { flashError, flashSuccess } from './respond';
+
+const ROLES: Role[] = ['admin', 'piket', 'wali_kelas', 'guru'];
+const NOW = () => new Date().toISOString();
+
+async function findRow<T>(ctx: Ctx, table: string, id: number, label: string): Promise<T> {
+  const { data, error } = await ctx.db.from(table).select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new HttpError(404, `${label} tidak ditemukan.`);
+  return data as T;
+}
+
+function validDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const probe = new Date(Date.UTC(y, m - 1, d));
+  return probe.getUTCFullYear() === y && probe.getUTCMonth() === m - 1 && probe.getUTCDate() === d;
+}
+
+// =====================================================================
+// Pengaturan sekolah & logo
+// =====================================================================
+
+/** PUT /settings/school */
+export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const setting = await getSetting(ctx);
+  const { data } = await readBody(ctx);
+
+  const errors: Record<string, string> = {};
+  const updates: Record<string, unknown> = {};
+
+  const section = text(data, 'section');
+  if (has(data, 'section') && section !== '' && section !== 'profile' && section !== 'operational') {
+    errors.section = 'Bagian pengaturan tidak valid.';
+  }
+
+  if (has(data, 'name')) {
+    const name = text(data, 'name');
+    if (name === '') errors.name = 'Nama sekolah wajib diisi.';
+    else if (name.length > 150) errors.name = 'Nama sekolah maksimal 150 karakter.';
+    else updates.name = name;
+  }
+  if (has(data, 'npsn')) {
+    const v = text(data, 'npsn');
+    if (v.length > 30) errors.npsn = 'NPSN maksimal 30 karakter.';
+    else updates.npsn = v;
+  }
+  if (has(data, 'address')) {
+    const v = text(data, 'address');
+    if (v.length > 255) errors.address = 'Alamat maksimal 255 karakter.';
+    else updates.address = v;
+  }
+  if (has(data, 'principal_name')) {
+    const v = text(data, 'principal_name');
+    if (v.length > 150) errors.principal_name = 'Nama kepala sekolah maksimal 150 karakter.';
+    else updates.principal_name = v;
+  }
+  if (has(data, 'principal_nip')) {
+    const v = text(data, 'principal_nip');
+    if (v.length > 40) errors.principal_nip = 'NIP kepala sekolah maksimal 40 karakter.';
+    else updates.principal_nip = v === '' ? null : v;
+  }
+  if (has(data, 'timezone')) {
+    const v = text(data, 'timezone');
+    if (v === '') errors.timezone = 'Zona waktu wajib diisi.';
+    else if (v.length > 60) errors.timezone = 'Zona waktu maksimal 60 karakter.';
+    else updates.timezone = v;
+  }
+  if (has(data, 'operational_days')) {
+    const arr = arrayValue(data, 'operational_days');
+    if (!arr || arr.length === 0) {
+      errors.operational_days = 'Hari operasional wajib dipilih minimal 1 hari.';
+    } else {
+      const days: number[] = [];
+      let ok = true;
+      for (const item of arr) {
+        const n = intOrNull(item);
+        if (n === null || n < 1 || n > 7) {
+          ok = false;
+          break;
+        }
+        days.push(n);
+      }
+      if (!ok) errors.operational_days = 'Hari operasional tidak valid.';
+      else updates.operational_days = Array.from(new Set(days));
+    }
+  }
+  if (has(data, 'scan_cooldown_minutes')) {
+    const n = intOrNull(data.scan_cooldown_minutes);
+    if (n === null || n < 1 || n > 60) {
+      errors.scan_cooldown_minutes = 'Cooldown scan ganda harus antara 1 sampai 60 menit.';
+    } else {
+      updates.scan_cooldown_minutes = n;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  if (Object.keys(updates).length > 0) {
+    const { error } = await ctx.db
+      .from('school_settings')
+      .update({ ...updates, updated_at: NOW() })
+      .eq('id', setting.id);
+    if (error) throw new Error(error.message);
+  }
+
+  const message =
+    section === 'profile'
+      ? 'Profil sekolah berhasil diperbarui.'
+      : section === 'operational'
+        ? 'Parameter operasional pemindai QR berhasil diperbarui.'
+        : 'Pengaturan sekolah berhasil diperbarui.';
+  return flashSuccess(ctx, message);
+}
+
+/** POST /settings/school/logo */
+export async function uploadSchoolLogoAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { files } = await readBody(ctx);
+  const file = files['logo'];
+  if (!file) failure({ logo: 'Pilih file gambar logo terlebih dahulu.' });
+  if (file.size > 2 * 1024 * 1024) failure({ logo: 'Ukuran logo maksimal 2 MB.' });
+
+  const mime = (file.type || '').toLowerCase();
+  const extFromName = (file.name.split('.').pop() ?? '').toLowerCase();
+  const allowedExt = ['png', 'jpg', 'jpeg', 'webp'];
+  const mimeToExt: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+  if (mime && mime !== 'application/octet-stream' && !mime.startsWith('image/')) {
+    failure({ logo: 'Logo harus berupa berkas gambar yang valid.' });
+  }
+  if (extFromName && !allowedExt.includes(extFromName)) {
+    failure({ logo: 'Format logo hanya mendukung PNG, JPG, atau WebP (SVG ditolak).' });
+  }
+  const ext = allowedExt.includes(extFromName)
+    ? extFromName === 'jpeg'
+      ? 'jpg'
+      : extFromName
+    : mimeToExt[mime];
+  if (!ext) failure({ logo: 'Format logo hanya mendukung PNG, JPG, atau WebP (SVG ditolak).' });
+
+  const contentType = mimeToExt[mime] ? mime : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  const setting = await getSetting(ctx);
+  const oldPath = setting.logo_path;
+  const newPath = `school/${crypto.randomUUID()}.${ext}`;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+
+  const { error: uploadErr } = await ctx.db.storage.from(LOGO_BUCKET).upload(newPath, bytes, {
+    contentType,
+    upsert: false,
+  });
+  if (uploadErr) throw new Error(uploadErr.message);
+
+  const { error: updateErr } = await ctx.db
+    .from('school_settings')
+    .update({ logo_path: newPath, updated_at: NOW() })
+    .eq('id', setting.id);
+  if (updateErr) {
+    await removeStoredLogo(ctx, newPath);
+    throw new Error(updateErr.message);
+  }
+  if (oldPath && oldPath !== newPath) await removeStoredLogo(ctx, oldPath);
+
+  return flashSuccess(ctx, 'Logo sekolah berhasil diperbarui.');
+}
+
+/** DELETE /settings/school/logo */
+export async function deleteSchoolLogoAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const setting = await getSetting(ctx);
+  if (setting.logo_path) await removeStoredLogo(ctx, setting.logo_path);
+  const { error } = await ctx.db
+    .from('school_settings')
+    .update({ logo_path: null, updated_at: NOW() })
+    .eq('id', setting.id);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, 'Logo sekolah telah dihapus.');
+}
+
+// =====================================================================
+// Pengguna
+// =====================================================================
+
+interface UserInput {
+  role: Role;
+  teacherId: number | null;
+  name: string;
+  username: string;
+  password: string;
+  kioskPin: string;
+}
+
+function validateUserInput(data: Data, isUpdate: boolean): UserInput {
+  const errors: Record<string, string> = {};
+  const nameRaw = text(data, 'name');
+  const usernameRaw = text(data, 'username');
+  const roleRaw = text(data, 'role');
+  const password = rawText(data, 'password');
+  const kioskPin = text(data, 'kiosk_pin');
+
+  if (nameRaw.length > 150) errors.name = 'Nama lengkap maksimal 150 karakter.';
+  if (usernameRaw.length > 150) errors.username = 'Nama pengguna maksimal 150 karakter.';
+  if (roleRaw === '') errors.role = 'Peran akun wajib dipilih.';
+  else if (!ROLES.includes(roleRaw as Role)) errors.role = 'Peran akun tidak valid.';
+  if (password === '' && !isUpdate) errors.password = 'Kata sandi wajib diisi.';
+  else if (password !== '' && password.length < 6) errors.password = 'Kata sandi minimal 6 karakter.';
+  else if (password.length > 100) errors.password = 'Kata sandi maksimal 100 karakter.';
+  if (kioskPin !== '' && kioskPin.length < 4) errors.kiosk_pin = 'PIN pemindai minimal 4 karakter.';
+  else if (kioskPin.length > 16) errors.kiosk_pin = 'PIN pemindai maksimal 16 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  return {
+    role: roleRaw as Role,
+    teacherId: intOrNull(data.teacher_id),
+    name: nameRaw,
+    username: usernameRaw,
+    password,
+    kioskPin,
+  };
+}
+
+async function resolveUserIdentity(
+  ctx: Ctx,
+  input: UserInput,
+  ignoreUserId: number | null,
+): Promise<{ name: string; username: string; teacherId: number | null }> {
+  let name: string;
+  let username: string;
+  let teacherId: number | null = null;
+
+  if (input.role === 'wali_kelas' || input.role === 'guru') {
+    let teacher: TeacherRow | null = null;
+    if (input.teacherId) {
+      const { data, error } = await ctx.db.from('teachers').select('*').eq('id', input.teacherId).maybeSingle();
+      if (error) throw new Error(error.message);
+      teacher = (data as TeacherRow | null) ?? null;
+    }
+    if (!teacher) failure({ teacher_id: 'Pilih guru dari Data Master → Guru.' });
+    let linked = ctx.db.from('users').select('id').eq('teacher_id', teacher.id);
+    if (ignoreUserId !== null) linked = linked.neq('id', ignoreUserId);
+    const { data: linkedRows, error: linkErr } = await linked.limit(1);
+    if (linkErr) throw new Error(linkErr.message);
+    if ((linkedRows ?? []).length > 0) failure({ teacher_id: 'Guru ini sudah dihubungkan ke akun lain.' });
+    name = teacher.name;
+    username = (teacher.nip || teacher.nuptk || '').trim();
+    if (username === '') failure({ teacher_id: 'Guru yang dipilih belum memiliki PegID di Data Master → Guru.' });
+    teacherId = Number(teacher.id);
+  } else {
+    name = input.name.trim();
+    username = input.username.trim();
+    if (name === '') failure({ name: 'Nama lengkap wajib diisi.' });
+    if (username === '') failure({ username: 'Nama pengguna wajib diisi.' });
+  }
+
+  let taken = ctx.db.from('users').select('id').eq('username', username);
+  if (ignoreUserId !== null) taken = taken.neq('id', ignoreUserId);
+  const { data: takenRows, error: takenErr } = await taken.limit(1);
+  if (takenErr) throw new Error(takenErr.message);
+  if ((takenRows ?? []).length > 0) failure({ username: 'Nama pengguna sudah digunakan.' });
+
+  return { name, username, teacherId };
+}
+
+/** POST /users */
+export async function storeUserAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const input = validateUserInput(data, false);
+  const identity = await resolveUserIdentity(ctx, input, null);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('users').insert({
+    name: identity.name,
+    username: identity.username,
+    role: input.role,
+    teacher_id: identity.teacherId,
+    password_hash: await hashSecret(input.password),
+    kiosk_pin_hash: input.kioskPin !== '' ? await hashSecret(input.kioskPin) : null,
+    is_active: true,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ username: 'Nama pengguna sudah digunakan.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Akun ${identity.name} berhasil dibuat.`);
+}
+
+/** PUT /users/:id */
+export async function updateUserAction(ctx: Ctx, userId: number): Promise<Response> {
+  const actor = await requireUser(ctx, ['admin']);
+  const target = await findRow<UserRow>(ctx, 'users', userId, 'Akun');
+  const { data } = await readBody(ctx);
+  const input = validateUserInput(data, true);
+  const identity = await resolveUserIdentity(ctx, input, userId);
+
+  if (actor.id === userId && input.role !== 'admin') {
+    return flashError(ctx, 'Anda tidak dapat menurunkan peran akun Super Admin Anda sendiri.');
+  }
+
+  const payload: Record<string, unknown> = {
+    name: identity.name,
+    username: identity.username,
+    role: input.role,
+    teacher_id: identity.teacherId,
+    updated_at: NOW(),
+  };
+  if (input.password !== '') payload.password_hash = await hashSecret(input.password);
+  if (input.kioskPin !== '') payload.kiosk_pin_hash = await hashSecret(input.kioskPin);
+
+  const { error } = await ctx.db.from('users').update(payload).eq('id', target.id);
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ username: 'Nama pengguna sudah digunakan.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Akun ${identity.name} berhasil diperbarui.`);
+}
+
+/** POST /users/:id/toggle-active */
+export async function toggleUserActiveAction(ctx: Ctx, userId: number): Promise<Response> {
+  const actor = await requireUser(ctx, ['admin']);
+  const target = await findRow<UserRow>(ctx, 'users', userId, 'Akun');
+  if (actor.id === userId) {
+    return flashError(ctx, 'Anda tidak dapat menonaktifkan akun yang sedang dipakai masuk.');
+  }
+  const next = !target.is_active;
+  const { error } = await ctx.db.from('users').update({ is_active: next, updated_at: NOW() }).eq('id', userId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Akun ${target.name} diubah menjadi ${next ? 'Aktif' : 'Nonaktif'}.`);
+}
+
+// =====================================================================
+// Tahun ajaran
+// =====================================================================
+
+/** POST /academic-years */
+export async function storeAcademicYearAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const name = text(data, 'name');
+  const semester = text(data, 'semester');
+  const startDate = text(data, 'start_date');
+  const endDate = text(data, 'end_date');
+  const isActive = boolOr(data.is_active, false);
+
+  const errors: Record<string, string> = {};
+  if (name === '') errors.name = 'Nama tahun ajaran wajib diisi.';
+  else if (name.length > 20) errors.name = 'Nama tahun ajaran maksimal 20 karakter.';
+  if (semester === '') errors.semester = 'Semester wajib dipilih.';
+  else if (semester !== 'ganjil' && semester !== 'genap') errors.semester = 'Semester tidak valid.';
+  if (startDate === '') errors.start_date = 'Tanggal mulai wajib diisi.';
+  else if (!validDateOnly(startDate)) errors.start_date = 'Format tanggal mulai tidak valid.';
+  if (endDate === '') errors.end_date = 'Tanggal selesai wajib diisi.';
+  else if (!validDateOnly(endDate)) errors.end_date = 'Format tanggal selesai tidak valid.';
+  else if (validDateOnly(startDate) && endDate < startDate) {
+    errors.end_date = 'Tanggal selesai harus sama atau setelah tanggal mulai.';
+  }
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const nowIso = NOW();
+  if (isActive) {
+    const { error: resetErr } = await ctx.db.from('academic_years').update({ is_active: false, updated_at: nowIso }).eq('is_active', true);
+    if (resetErr) throw new Error(resetErr.message);
+  }
+  const { error } = await ctx.db.from('academic_years').insert({
+    name,
+    semester,
+    start_date: startDate,
+    end_date: endDate,
+    is_active: isActive,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, 'Tahun ajaran baru berhasil ditambahkan.');
+}
+
+/** POST /academic-years/:id/activate */
+export async function activateAcademicYearAction(ctx: Ctx, yearId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const year = await findRow<AcademicYearRow>(ctx, 'academic_years', yearId, 'Tahun ajaran');
+  const nowIso = NOW();
+  const { error: resetErr } = await ctx.db.from('academic_years').update({ is_active: false, updated_at: nowIso }).eq('is_active', true);
+  if (resetErr) throw new Error(resetErr.message);
+  const { error } = await ctx.db.from('academic_years').update({ is_active: true, updated_at: nowIso }).eq('id', yearId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Tahun ajaran ${year.name} (${year.semester}) diaktifkan.`);
+}
+
+// =====================================================================
+// Kelas
+// =====================================================================
+
+interface ClassInput {
+  academicYearId: number;
+  name: string;
+  level: string;
+  homeroomTeacherId: number | null;
+}
+
+async function validateClassInput(ctx: Ctx, data: Data): Promise<ClassInput> {
+  const academicYearId = intOrNull(data.academic_year_id);
+  const name = text(data, 'name');
+  const level = text(data, 'level');
+  const homeroomTeacherId = intOrNull(data.homeroom_teacher_id);
+  const errors: Record<string, string> = {};
+
+  if (academicYearId === null) errors.academic_year_id = 'Tahun ajaran wajib dipilih.';
+  if (name === '') errors.name = 'Nama kelas wajib diisi.';
+  else if (name.length > 40) errors.name = 'Nama kelas maksimal 40 karakter.';
+  if (level === '') errors.level = 'Tingkat wajib diisi.';
+  else if (level.length > 20) errors.level = 'Tingkat maksimal 20 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const { data: year, error: yearErr } = await ctx.db.from('academic_years').select('id').eq('id', academicYearId).maybeSingle();
+  if (yearErr) throw new Error(yearErr.message);
+  if (!year) errors.academic_year_id = 'Tahun ajaran tidak ditemukan.';
+
+  if (homeroomTeacherId !== null) {
+    const { data: teacher, error: teacherErr } = await ctx.db.from('teachers').select('id').eq('id', homeroomTeacherId).maybeSingle();
+    if (teacherErr) throw new Error(teacherErr.message);
+    if (!teacher) errors.homeroom_teacher_id = 'Wali kelas tidak ditemukan.';
+  }
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  return { academicYearId: academicYearId as number, name, level, homeroomTeacherId };
+}
+
+/** POST /classes */
+export async function storeClassAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const input = await validateClassInput(ctx, data);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('classes').insert({
+    academic_year_id: input.academicYearId,
+    name: input.name,
+    level: input.level,
+    homeroom_teacher_id: input.homeroomTeacherId,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Kelas ${input.name} berhasil ditambahkan.`);
+}
+
+/** PUT /classes/:id */
+export async function updateClassAction(ctx: Ctx, classId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  await findRow(ctx, 'classes', classId, 'Kelas');
+  const { data } = await readBody(ctx);
+  const input = await validateClassInput(ctx, data);
+  const { error } = await ctx.db
+    .from('classes')
+    .update({
+      academic_year_id: input.academicYearId,
+      name: input.name,
+      level: input.level,
+      homeroom_teacher_id: input.homeroomTeacherId,
+      updated_at: NOW(),
+    })
+    .eq('id', classId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Data kelas ${input.name} diperbarui.`);
+}
+
+/** DELETE /classes/:id */
+export async function destroyClassAction(ctx: Ctx, classId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  await findRow(ctx, 'classes', classId, 'Kelas');
+  const { data: students, error: countErr } = await ctx.db.from('students').select('id').eq('class_id', classId).limit(1);
+  if (countErr) throw new Error(countErr.message);
+  if ((students ?? []).length > 0) {
+    return flashError(ctx, 'Kelas tidak dapat dihapus karena masih memiliki siswa terdaftar.');
+  }
+  const { error } = await ctx.db.from('classes').delete().eq('id', classId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, 'Kelas berhasil dihapus.');
+}
+
+// =====================================================================
+// Guru
+// =====================================================================
+
+interface TeacherInput {
+  nip: string;
+  nuptk: string;
+  name: string;
+  position: string;
+  phone: string;
+  isActive: boolean;
+  isActiveProvided: boolean;
+}
+
+async function validateTeacherInput(ctx: Ctx, data: Data, ignoreId: number | null): Promise<TeacherInput> {
+  const nip = text(data, 'nip');
+  const nuptk = text(data, 'nuptk');
+  const name = text(data, 'name');
+  const position = text(data, 'position');
+  const phone = text(data, 'phone');
+  const errors: Record<string, string> = {};
+
+  if (nip.length > 40) errors.nip = 'PegID maksimal 40 karakter.';
+  if (nuptk.length > 40) errors.nuptk = 'NUPTK maksimal 40 karakter.';
+  if (name === '') errors.name = 'Nama lengkap wajib diisi.';
+  else if (name.length > 150) errors.name = 'Nama lengkap maksimal 150 karakter.';
+  if (position === '') errors.position = 'Jabatan wajib diisi.';
+  else if (position.length > 100) errors.position = 'Jabatan maksimal 100 karakter.';
+  if (phone.length > 30) errors.phone = 'Nomor HP maksimal 30 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  if (nip !== '') {
+    let q = ctx.db.from('teachers').select('id').eq('nip', nip);
+    if (ignoreId !== null) q = q.neq('id', ignoreId);
+    const { data: dup, error } = await q.limit(1);
+    if (error) throw new Error(error.message);
+    if ((dup ?? []).length > 0) failure({ nip: 'PegID sudah terdaftar.' });
+  }
+
+  return {
+    nip,
+    nuptk,
+    name,
+    position,
+    phone,
+    isActive: has(data, 'is_active') ? boolOr(data.is_active, true) : true,
+    isActiveProvided: has(data, 'is_active'),
+  };
+}
+
+/** POST /teachers */
+export async function storeTeacherAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const input = await validateTeacherInput(ctx, data, null);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('teachers').insert({
+    nip: input.nip === '' ? null : input.nip,
+    nuptk: input.nuptk === '' ? null : input.nuptk,
+    name: input.name,
+    position: input.position,
+    phone: input.phone === '' ? null : input.phone,
+    qr_token: `TCH-${crypto.randomUUID()}`,
+    is_active: input.isActive,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ nip: 'PegID sudah terdaftar.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Guru ${input.name} berhasil ditambahkan beserta QR token.`);
+}
+
+/** PUT /teachers/:id */
+export async function updateTeacherAction(ctx: Ctx, teacherId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const { data } = await readBody(ctx);
+  const input = await validateTeacherInput(ctx, data, teacherId);
+  const { error } = await ctx.db
+    .from('teachers')
+    .update({
+      nip: input.nip === '' ? null : input.nip,
+      nuptk: has(data, 'nuptk') ? (input.nuptk === '' ? null : input.nuptk) : teacher.nuptk,
+      name: input.name,
+      position: input.position,
+      phone: input.phone === '' ? null : input.phone,
+      is_active: input.isActiveProvided ? input.isActive : Boolean(teacher.is_active),
+      updated_at: NOW(),
+    })
+    .eq('id', teacherId);
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ nip: 'PegID sudah terdaftar.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Data ${input.name} berhasil diperbarui.`);
+}
+
+/** POST /teachers/:id/toggle-active */
+export async function toggleTeacherActiveAction(ctx: Ctx, teacherId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const next = !teacher.is_active;
+  const { error } = await ctx.db.from('teachers').update({ is_active: next, updated_at: NOW() }).eq('id', teacherId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Status ${teacher.name} diubah menjadi ${next ? 'Aktif' : 'Nonaktif'}.`);
+}
+
+/** POST /teachers/:id/regenerate-qr */
+export async function regenerateTeacherQrAction(ctx: Ctx, teacherId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const { error } = await ctx.db
+    .from('teachers')
+    .update({ qr_token: `TCH-${crypto.randomUUID()}`, updated_at: NOW() })
+    .eq('id', teacherId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `QR Code baru untuk ${teacher.name} telah diterbitkan (token lama hangus).`);
+}
+
+/** DELETE /teachers/:id */
+export async function destroyTeacherAction(ctx: Ctx, teacherId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const { data: att, error: attErr } = await ctx.db
+    .from('attendances')
+    .select('id')
+    .eq('attendable_type', 'teacher')
+    .eq('attendable_id', teacherId)
+    .limit(1);
+  if (attErr) throw new Error(attErr.message);
+  if ((att ?? []).length > 0) {
+    return flashError(
+      ctx,
+      `Guru ${teacher.name} tidak dapat dihapus karena sudah memiliki riwayat presensi. Nonaktifkan saja datanya.`,
+    );
+  }
+  const { error } = await ctx.db.from('teachers').delete().eq('id', teacherId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Guru ${teacher.name} berhasil dihapus.`);
+}
+
+// =====================================================================
+// Siswa
+// =====================================================================
+
+interface StudentInput {
+  nisn: string;
+  nis: string;
+  name: string;
+  gender: 'L' | 'P';
+  classId: number;
+  parentPhone: string;
+  isActive: boolean;
+  isActiveProvided: boolean;
+}
+
+async function validateStudentInput(ctx: Ctx, data: Data, ignoreId: number | null): Promise<StudentInput> {
+  const nisn = text(data, 'nisn');
+  const nis = text(data, 'nis');
+  const name = text(data, 'name');
+  const gender = text(data, 'gender');
+  const classId = intOrNull(data.class_id);
+  const parentPhone = text(data, 'parent_phone');
+  const errors: Record<string, string> = {};
+
+  if (nisn.length > 30) errors.nisn = 'NISN maksimal 30 karakter.';
+  if (nis.length > 30) errors.nis = 'NIS maksimal 30 karakter.';
+  if (name === '') errors.name = 'Nama lengkap wajib diisi.';
+  else if (name.length > 150) errors.name = 'Nama lengkap maksimal 150 karakter.';
+  if (gender !== 'L' && gender !== 'P') {
+    errors.gender = gender === '' ? 'Jenis kelamin wajib dipilih.' : 'Jenis kelamin tidak valid.';
+  }
+  if (classId === null) errors.class_id = 'Kelas wajib dipilih.';
+  if (parentPhone.length > 30) errors.parent_phone = 'Nomor HP orang tua maksimal 30 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const { data: cls, error: clsErr } = await ctx.db.from('classes').select('id').eq('id', classId).maybeSingle();
+  if (clsErr) throw new Error(clsErr.message);
+  if (!cls) failure({ class_id: 'Kelas tidak ditemukan.' });
+
+  if (nisn !== '') {
+    let q = ctx.db.from('students').select('id').eq('nisn', nisn);
+    if (ignoreId !== null) q = q.neq('id', ignoreId);
+    const { data: dup, error } = await q.limit(1);
+    if (error) throw new Error(error.message);
+    if ((dup ?? []).length > 0) failure({ nisn: 'NISN sudah terdaftar.' });
+  }
+
+  return {
+    nisn,
+    nis,
+    name,
+    gender: gender as 'L' | 'P',
+    classId: classId as number,
+    parentPhone,
+    isActive: has(data, 'is_active') ? boolOr(data.is_active, true) : true,
+    isActiveProvided: has(data, 'is_active'),
+  };
+}
+
+/** POST /students */
+export async function storeStudentAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const input = await validateStudentInput(ctx, data, null);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('students').insert({
+    nisn: input.nisn === '' ? null : input.nisn,
+    nis: input.nis === '' ? null : input.nis,
+    name: input.name,
+    gender: input.gender,
+    class_id: input.classId,
+    parent_phone: input.parentPhone === '' ? null : input.parentPhone,
+    qr_token: `STD-${crypto.randomUUID()}`,
+    is_active: input.isActive,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ nisn: 'NISN sudah terdaftar.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Siswa ${input.name} berhasil ditambahkan beserta QR token.`);
+}
+
+/** PUT /students/:id */
+export async function updateStudentAction(ctx: Ctx, studentId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const student = await findRow<StudentRow>(ctx, 'students', studentId, 'Siswa');
+  const { data } = await readBody(ctx);
+  const input = await validateStudentInput(ctx, data, studentId);
+  const { error } = await ctx.db
+    .from('students')
+    .update({
+      nisn: input.nisn === '' ? null : input.nisn,
+      nis: has(data, 'nis') ? (input.nis === '' ? null : input.nis) : student.nis,
+      name: input.name,
+      gender: input.gender,
+      class_id: input.classId,
+      parent_phone: input.parentPhone === '' ? null : input.parentPhone,
+      is_active: input.isActiveProvided ? input.isActive : Boolean(student.is_active),
+      updated_at: NOW(),
+    })
+    .eq('id', studentId);
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ nisn: 'NISN sudah terdaftar.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Data siswa ${input.name} diperbarui.`);
+}
+
+/** POST /students/:id/toggle-active */
+export async function toggleStudentActiveAction(ctx: Ctx, studentId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const student = await findRow<StudentRow>(ctx, 'students', studentId, 'Siswa');
+  const next = !student.is_active;
+  const { error } = await ctx.db.from('students').update({ is_active: next, updated_at: NOW() }).eq('id', studentId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Status ${student.name} diubah menjadi ${next ? 'Aktif' : 'Nonaktif'}.`);
+}
+
+/** POST /students/:id/regenerate-qr */
+export async function regenerateStudentQrAction(ctx: Ctx, studentId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const student = await findRow<StudentRow>(ctx, 'students', studentId, 'Siswa');
+  const { error } = await ctx.db
+    .from('students')
+    .update({ qr_token: `STD-${crypto.randomUUID()}`, updated_at: NOW() })
+    .eq('id', studentId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `QR Code baru untuk ${student.name} telah diterbitkan (token lama hangus).`);
+}
+
+/** DELETE /students/:id */
+export async function destroyStudentAction(ctx: Ctx, studentId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const student = await findRow<StudentRow>(ctx, 'students', studentId, 'Siswa');
+  const { data: att, error: attErr } = await ctx.db
+    .from('attendances')
+    .select('id')
+    .eq('attendable_type', 'student')
+    .eq('attendable_id', studentId)
+    .limit(1);
+  if (attErr) throw new Error(attErr.message);
+  if ((att ?? []).length > 0) {
+    return flashError(
+      ctx,
+      `Siswa ${student.name} tidak dapat dihapus karena sudah memiliki riwayat presensi. Nonaktifkan saja datanya.`,
+    );
+  }
+  const { error } = await ctx.db.from('students').delete().eq('id', studentId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Siswa ${student.name} berhasil dihapus.`);
+}
+
+// =====================================================================
+// Aturan jam presensi
+// =====================================================================
+
+/** POST /attendance-rules (buat atau perbarui aturan untuk target + hari yang sama). */
+export async function storeRuleAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+
+  const targetType = text(data, 'target_type');
+  const dayRaw = data.day_of_week;
+  const dayOfWeek = dayRaw === '' || dayRaw === null || dayRaw === undefined ? null : intOrNull(dayRaw);
+  const checkIn = text(data, 'check_in_time');
+  const tolerance = intOrNull(data.late_tolerance_minutes);
+  const cutoff = text(data, 'check_in_cutoff_time');
+  const checkOutStart = text(data, 'check_out_start_time');
+
+  const errors: Record<string, string> = {};
+  if (targetType === '') errors.target_type = 'Sasaran aturan wajib dipilih.';
+  else if (targetType !== 'teacher' && targetType !== 'student') errors.target_type = 'Sasaran aturan tidak valid.';
+  if (dayRaw !== '' && dayRaw !== null && dayRaw !== undefined && (dayOfWeek === null || dayOfWeek < 1 || dayOfWeek > 7)) {
+    errors.day_of_week = 'Hari tidak valid.';
+  }
+  if (checkIn === '') errors.check_in_time = 'Jam masuk wajib diisi.';
+  else if (!isHHmm(checkIn)) errors.check_in_time = 'Format jam masuk tidak valid.';
+  if (tolerance === null || tolerance < 0 || tolerance > 120) {
+    errors.late_tolerance_minutes = 'Toleransi keterlambatan harus antara 0 sampai 120 menit.';
+  }
+  if (cutoff === '') errors.check_in_cutoff_time = 'Batas akhir absen masuk wajib diisi.';
+  else if (!isHHmm(cutoff)) errors.check_in_cutoff_time = 'Format batas akhir absen masuk tidak valid.';
+  else if (isHHmm(checkIn) && timeToMinutes(cutoff) <= timeToMinutes(checkIn)) {
+    errors.check_in_cutoff_time = 'Batas akhir absen masuk harus lebih besar dari jam masuk.';
+  }
+  if (checkOutStart === '') errors.check_out_start_time = 'Batas awal absen pulang wajib diisi.';
+  else if (!isHHmm(checkOutStart)) errors.check_out_start_time = 'Format batas awal absen pulang tidak valid.';
+  else if (isHHmm(checkIn) && timeToMinutes(checkOutStart) <= timeToMinutes(checkIn)) {
+    errors.check_out_start_time = 'Batas awal absen pulang harus lebih besar dari jam masuk.';
+  }
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const nowIso = NOW();
+  let existingQuery = ctx.db.from('attendance_rules').select('id').eq('target_type', targetType);
+  existingQuery = dayOfWeek === null ? existingQuery.is('day_of_week', null) : existingQuery.eq('day_of_week', dayOfWeek);
+  const { data: existing, error: findErr } = await existingQuery.limit(1).maybeSingle();
+  if (findErr) throw new Error(findErr.message);
+
+  const fields = {
+    check_in_time: checkIn,
+    late_tolerance_minutes: tolerance,
+    check_in_cutoff_time: cutoff,
+    check_out_start_time: checkOutStart,
+    updated_at: nowIso,
+  };
+
+  if (existing) {
+    const { error } = await ctx.db.from('attendance_rules').update(fields).eq('id', (existing as { id: number }).id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await ctx.db.from('attendance_rules').insert({
+      target_type: targetType,
+      day_of_week: dayOfWeek,
+      ...fields,
+      created_at: nowIso,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  return flashSuccess(ctx, 'Aturan jam masuk & pulang berhasil disimpan.');
+}
+
+/** DELETE /attendance-rules/:id */
+export async function destroyRuleAction(ctx: Ctx, ruleId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  await findRow<AttendanceRuleRow>(ctx, 'attendance_rules', ruleId, 'Aturan jam');
+  const { error } = await ctx.db.from('attendance_rules').delete().eq('id', ruleId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, 'Aturan jam berhasil dihapus.');
+}
+
+// =====================================================================
+// Hari libur
+// =====================================================================
+
+/** POST /holidays */
+export async function storeHolidayAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const date = text(data, 'date');
+  const name = text(data, 'name');
+  const description = text(data, 'description');
+  const isNational = has(data, 'is_national') ? boolOr(data.is_national, true) : true;
+
+  const errors: Record<string, string> = {};
+  if (date === '') errors.date = 'Tanggal wajib diisi.';
+  else if (!validDateOnly(date)) errors.date = 'Format tanggal tidak valid.';
+  if (name === '') errors.name = 'Nama hari libur wajib diisi.';
+  else if (name.length > 150) errors.name = 'Nama hari libur maksimal 150 karakter.';
+  if (description.length > 255) errors.description = 'Keterangan maksimal 255 karakter.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const { data: dup, error: dupErr } = await ctx.db.from('holidays').select('id').eq('date', date).limit(1);
+  if (dupErr) throw new Error(dupErr.message);
+  if ((dup ?? []).length > 0) failure({ date: 'Tanggal tersebut sudah terdaftar sebagai hari libur.' });
+
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('holidays').insert({
+    date,
+    name,
+    description: description === '' ? null : description,
+    is_national: isNational,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === '23505') failure({ date: 'Tanggal tersebut sudah terdaftar sebagai hari libur.' });
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Hari libur ${name} (${date}) ditambahkan.`);
+}
+
+/** DELETE /holidays/:id */
+export async function destroyHolidayAction(ctx: Ctx, holidayId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  await findRow<HolidayRow>(ctx, 'holidays', holidayId, 'Hari libur');
+  const { error } = await ctx.db.from('holidays').delete().eq('id', holidayId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, 'Hari libur berhasil dihapus.');
+}
