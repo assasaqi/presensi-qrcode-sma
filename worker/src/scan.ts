@@ -116,6 +116,23 @@ export async function processScan(
   const entityRoleLabel = teacher ? teacher.position || 'Guru' : `Siswa${className ? ` · ${className}` : ''}`;
   const base: ErrorOpts = { entityName, entityRoleLabel, entityType };
 
+  const isStudentPicketOnly =
+    Boolean(actor) && actor!.role !== 'admin' && actor!.role !== 'piket' && actor!.isStudentPicketToday;
+  if (isStudentPicketOnly && entityType !== 'student') {
+    return {
+      httpStatus: 403,
+      body: errorResult(
+        403,
+        'STUDENT_ONLY_PICKET',
+        'err',
+        'Khusus Presensi Siswa',
+        'Tugas piket Anda hanya untuk memindai kartu QR siswa.',
+        currentTime,
+        base,
+      ),
+    };
+  }
+
   // Langkah 2: status aktif
   if (!entity.is_active) {
     return {

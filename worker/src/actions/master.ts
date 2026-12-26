@@ -1,5 +1,6 @@
 import {
   activeAcademicYearRow,
+  generateUniqueQrToken,
   getSetting,
   hasWakaTask,
   HttpError,
@@ -659,6 +660,7 @@ export async function storeTeacherAction(ctx: Ctx): Promise<Response> {
   const { data } = await readBody(ctx);
   const input = await validateTeacherInput(ctx, data, null);
   const nowIso = NOW();
+  const qrToken = await generateUniqueQrToken(ctx, 'teachers', 'TCH');
   const { error } = await ctx.db.from('teachers').insert({
     nip: input.nip === '' ? null : input.nip,
     nuptk: input.nuptk === '' ? null : input.nuptk,
@@ -666,7 +668,7 @@ export async function storeTeacherAction(ctx: Ctx): Promise<Response> {
     position: input.position,
     additional_tasks: input.additionalTasks,
     phone: input.phone === '' ? null : input.phone,
-    qr_token: `TCH-${crypto.randomUUID()}`,
+    qr_token: qrToken,
     is_active: input.isActive,
     created_at: nowIso,
     updated_at: nowIso,
@@ -787,9 +789,10 @@ export async function toggleTeacherActiveAction(ctx: Ctx, teacherId: number): Pr
 export async function regenerateTeacherQrAction(ctx: Ctx, teacherId: number): Promise<Response> {
   await requireUser(ctx, ['admin']);
   const teacher = await findRow<TeacherRow>(ctx, 'teachers', teacherId, 'Guru');
+  const qrToken = await generateUniqueQrToken(ctx, 'teachers', 'TCH');
   const { error } = await ctx.db
     .from('teachers')
-    .update({ qr_token: `TCH-${crypto.randomUUID()}`, updated_at: NOW() })
+    .update({ qr_token: qrToken, updated_at: NOW() })
     .eq('id', teacherId);
   if (error) throw new Error(error.message);
   return flashSuccess(ctx, `QR Code baru untuk ${teacher.name} telah diterbitkan (token lama hangus).`);
@@ -882,6 +885,7 @@ export async function storeStudentAction(ctx: Ctx): Promise<Response> {
   const { data } = await readBody(ctx);
   const input = await validateStudentInput(ctx, data, null);
   const nowIso = NOW();
+  const qrToken = await generateUniqueQrToken(ctx, 'students', 'STD');
   const { error } = await ctx.db.from('students').insert({
     nisn: input.nisn === '' ? null : input.nisn,
     nis: input.nis === '' ? null : input.nis,
@@ -889,7 +893,7 @@ export async function storeStudentAction(ctx: Ctx): Promise<Response> {
     gender: input.gender,
     class_id: input.classId,
     parent_phone: input.parentPhone === '' ? null : input.parentPhone,
-    qr_token: `STD-${crypto.randomUUID()}`,
+    qr_token: qrToken,
     is_active: input.isActive,
     created_at: nowIso,
     updated_at: nowIso,
@@ -941,9 +945,10 @@ export async function toggleStudentActiveAction(ctx: Ctx, studentId: number): Pr
 export async function regenerateStudentQrAction(ctx: Ctx, studentId: number): Promise<Response> {
   await requireUser(ctx, ['admin']);
   const student = await findRow<StudentRow>(ctx, 'students', studentId, 'Siswa');
+  const qrToken = await generateUniqueQrToken(ctx, 'students', 'STD');
   const { error } = await ctx.db
     .from('students')
-    .update({ qr_token: `STD-${crypto.randomUUID()}`, updated_at: NOW() })
+    .update({ qr_token: qrToken, updated_at: NOW() })
     .eq('id', studentId);
   if (error) throw new Error(error.message);
   return flashSuccess(ctx, `QR Code baru untuk ${student.name} telah diterbitkan (token lama hangus).`);

@@ -61,15 +61,24 @@ export async function renderDashboard(ctx: Ctx): Promise<Record<string, unknown>
 
   const holiday = await findHolidayOnDate(ctx.db, today);
 
+  const attendedTeacherIds = new Set(
+    isWali ? [] : attendances.filter((a) => a.attendable_type === 'teacher').map((a) => Number(a.attendable_id)),
+  );
+  const attendedStudentIds = new Set(
+    attendances.filter((a) => a.attendable_type === 'student').map((a) => Number(a.attendable_id)),
+  );
+  const attendedTeachers = teachers.filter((t) => attendedTeacherIds.has(Number(t.id)));
+  const attendedStudents = students.filter((s) => attendedStudentIds.has(Number(s.id)));
+
   const base = await baseProps(ctx);
   return {
     ...base,
     today,
     totalTeachers: teachers.length,
     totalStudents: students.length,
-    teachers: teachers.map((t) => serializeTeacher(t, false)),
+    teachers: attendedTeachers.map((t) => serializeTeacher(t, false)),
     classes: classes.map((c) => mapClass(c)),
-    students: students.map((s) => serializeStudent(s, false)),
+    students: attendedStudents.map((s) => serializeStudent(s, false)),
     todayAttendances: attendances.map(serializeAttendance),
     rules: rules.map(serializeRule),
     todayHoliday: holiday ? serializeHoliday(holiday) : null,

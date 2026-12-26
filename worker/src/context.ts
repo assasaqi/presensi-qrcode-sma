@@ -1,11 +1,13 @@
-import { randomToken, sha256Hex } from './crypto';
+import { generateShortQrToken, randomToken, sha256Hex } from './crypto';
 import { getDb, unwrap, type Db } from './db';
+import { nowInTz } from './time';
 import type { AuthUser, Env, PageResult, Role, SchoolSettingRow, UserRow } from './types';
 
 export const SESSION_COOKIE = 'pqs_session';
 export const CSRF_COOKIE = 'XSRF-TOKEN';
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
 export const WAKA_KURIKULUM_TASK = 'Waka Kurikulum';
+export const STUDENT_PICKET_TASK = 'Piket kehadiran siswa';
 
 export interface Ctx {
   env: Env;
@@ -149,11 +151,69 @@ export async function homeroomClassIds(db: Db, teacherId: number | null): Promis
   return (data ?? []).map((r: { id: number }) => Number(r.id));
 }
 
-export async function loadTeacherTasks(db: Db, teacherId: number | null): Promise<string[]> {
-  if (!teacherId) return [];
+export function hasStudentPicketTask(kegiatan: unknown): boolean {
+  let items: unknown[] = [];
+  if (Array.isArray(kegiatan)) {
+    items = kegiatan;
+  } else if (typeof kegiatan === 'string') {
+    const trimmed = kegiatan.trim();
+    if (!trimmed) return false;
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        items = Array.isArray(parsed) ? parsed : [trimmed];
+      } catch {
+        items = trimmed.split(',');
+      }
+    } else {
+      items = trimmed.split(',');
+    }
+  }
+  const target = STUDENT_PICKET_TASK.toLowerCase();
+  return items.some((entry) => typeof entry === 'string' && entry.trim().toLowerCase() === target);
+}
+
+export async function hasStudentPicketScheduleToday(
+  db: Db,
+  teacherId: number | null,
+  timezoneHint?: string | null,
+): Promise<boolean> {
+  if (!teacherId) return false;
+  let tz = timezoneHint?.trim() || '';
+  if (!tz) {
+    const { data: settingRow } = await db
+      .from('school_settings')
+      .select('timezone')
+      .order('id')
+      .limit(1)
+      .maybeSingle();
+    tz = ((settingRow as { timezone?: string | null } | null)?.timezone ?? '').trim() || 'Asia/Jakarta';
+  }
+  const todayIsoDay = nowInTz(tz).isoDay;
+  const { data } = await db
+    .from('teacher_picket_schedules')
+    .select('kegiatan')
+    .eq('teacher_id', teacherId)
+    .eq('day_of_week', todayIsoDay);
+  return ((data ?? []) as { kegiatan?: unknown }[]).some((row) => hasStudentPicketTask(row.kegiatan));
+}
+
+export async function loadTeacherAccess(
+  db: Db,
+  role: Role,
+  teacherId: number | null,
+  timezoneHint?: string | null,
+): Promise<{ additionalTasks: string[]; isStudentPicketToday: boolean }> {
+  if (!teacherId) return { additionalTasks: [], isStudentPicketToday: false };
   const { data } = await db.from('teachers').select('additional_tasks, is_active').eq('id', teacherId).maybeSingle();
-  if (!data || !data.is_active) return [];
-  return parseAdditionalTasks((data as { additional_tasks?: unknown }).additional_tasks);
+  if (!data || !data.is_active) return { additionalTasks: [], isStudentPicketToday: false };
+
+  const additionalTasks = parseAdditionalTasks((data as { additional_tasks?: unknown }).additional_tasks);
+  const canCheckPicket = role === 'guru' || role === 'wali_kelas';
+  const isStudentPicketToday = canCheckPicket
+    ? await hasStudentPicketScheduleToday(db, teacherId, timezoneHint)
+    : false;
+  return { additionalTasks, isStudentPicketToday };
 }
 
 async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
@@ -184,9 +244,9 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
 
   const userRow = row as Pick<UserRow, 'id' | 'name' | 'username' | 'role' | 'teacher_id' | 'kiosk_pin_hash' | 'is_active'>;
   const teacherId = userRow.teacher_id ? Number(userRow.teacher_id) : null;
-  const [homerooms, tasks] = await Promise.all([
+  const [homerooms, teacherAccess] = await Promise.all([
     userRow.role === 'wali_kelas' ? homeroomClassIds(ctx.db, teacherId) : Promise.resolve([]),
-    loadTeacherTasks(ctx.db, teacherId),
+    loadTeacherAccess(ctx.db, userRow.role, teacherId),
   ]);
 
   return {
@@ -198,8 +258,9 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
     kiosk_pin_hash: userRow.kiosk_pin_hash,
     is_active: Boolean(userRow.is_active),
     homeroomClassIds: homerooms,
-    additionalTasks: tasks,
-    isWakaKurikulum: hasWakaTask(tasks),
+    additionalTasks: teacherAccess.additionalTasks,
+    isWakaKurikulum: hasWakaTask(teacherAccess.additionalTasks),
+    isStudentPicketToday: teacherAccess.isStudentPicketToday,
   };
 }
 
@@ -309,14 +370,26 @@ export function verifyCsrf(ctx: Ctx): void {
   }
 }
 
-export async function requireUser(ctx: Ctx, roles?: Role[], allowWaka = false): Promise<AuthUser> {
+export interface RequireUserOptions {
+  allowWaka?: boolean;
+  allowStudentPicket?: boolean;
+}
+
+export async function requireUser(
+  ctx: Ctx,
+  roles?: Role[],
+  allowWakaOrOpts: boolean | RequireUserOptions = false,
+): Promise<AuthUser> {
   if (!ctx.user || !ctx.user.is_active) {
     throw new HttpError(401, 'Tidak terautentikasi atau akun nonaktif.');
   }
+  const opts =
+    typeof allowWakaOrOpts === 'boolean' ? { allowWaka: allowWakaOrOpts } : allowWakaOrOpts;
   if (roles && roles.length > 0) {
     const allowedByRole = roles.includes(ctx.user.role);
-    const allowedByWaka = allowWaka && ctx.user.isWakaKurikulum;
-    if (!allowedByRole && !allowedByWaka) {
+    const allowedByWaka = Boolean(opts.allowWaka) && ctx.user.isWakaKurikulum;
+    const allowedByStudentPicket = Boolean(opts.allowStudentPicket) && ctx.user.isStudentPicketToday;
+    if (!allowedByRole && !allowedByWaka && !allowedByStudentPicket) {
       throw new HttpError(403, 'Akses ditolak untuk peran Anda.');
     }
   }
@@ -373,6 +446,29 @@ export function currentPageUrl(ctx: Ctx, fallback = '/dashboard'): string {
 export function unwrapMaybe<T>(result: { data: T | null; error: { message: string } | null }): T | null {
   if (result.error) throw new Error(result.error.message);
   return result.data;
+}
+
+export async function generateUniqueQrToken(
+  ctx: Ctx,
+  table: 'teachers' | 'students',
+  prefix: 'TCH' | 'STD',
+  taken?: Set<string>,
+): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = generateShortQrToken(prefix);
+    if (taken?.has(candidate)) continue;
+    const { data, error } = await ctx.db
+      .from(table)
+      .select('id')
+      .eq('qr_token', candidate)
+      .limit(1);
+    if (error) throw new Error(error.message);
+    if ((data ?? []).length === 0) {
+      taken?.add(candidate);
+      return candidate;
+    }
+  }
+  throw new Error('Gagal membuat token QR unik. Silakan coba lagi.');
 }
 
 export { unwrap };

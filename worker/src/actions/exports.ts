@@ -77,7 +77,9 @@ function embeddedClassName(row: { classes?: { name: string } | { name: string }[
 
 /** GET /reports/export — laporan harian (PDF/XLSX). */
 export async function dailyExportAction(ctx: Ctx): Promise<Response> {
-  const user = await requireUser(ctx, ['admin', 'piket', 'wali_kelas', 'kepala_madrasah']);
+  const user = await requireUser(ctx, ['admin', 'piket', 'wali_kelas', 'kepala_madrasah'], {
+    allowStudentPicket: true,
+  });
   const setting = await getSetting(ctx);
   const local = nowInTz(setting.timezone || 'Asia/Jakarta');
   const sp = ctx.url.searchParams;
@@ -90,7 +92,13 @@ export async function dailyExportAction(ctx: Ctx): Promise<Response> {
   if (classId !== null && !Number.isFinite(classId)) classId = null;
   if (classId === 0) classId = null;
 
-  if (user.role === 'wali_kelas') {
+  const isStudentPicketOnly =
+    !['admin', 'piket', 'kepala_madrasah'].includes(user.role) && user.isStudentPicketToday;
+  if (isStudentPicketOnly) {
+    if (target === 'teacher') {
+      throw new HttpError(403, 'Guru piket kehadiran siswa hanya dapat mengekspor rekap siswa.');
+    }
+  } else if (user.role === 'wali_kelas') {
     const allowed = user.homeroomClassIds;
     if (target === 'teacher') throw new HttpError(403, 'Wali kelas tidak dapat mengekspor rekap guru.');
     if (classId && !allowed.includes(classId)) throw new HttpError(403, 'Kelas di luar perwalian Anda.');

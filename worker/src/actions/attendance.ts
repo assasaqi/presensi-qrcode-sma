@@ -1,5 +1,5 @@
 import { generateForDate } from '../alpa';
-import { getSetting, jsonResponse, requireUser, type Ctx } from '../context';
+import { getSetting, HttpError, jsonResponse, requireUser, type Ctx } from '../context';
 import { findHolidayOnDate } from '../holiday';
 import { distanceMetersTo, hasConfiguredLocation, verifyActorLocation } from '../location';
 import { getTodayAttendances } from '../pages/kiosk';
@@ -69,7 +69,16 @@ export async function storeManualAction(ctx: Ctx): Promise<Response> {
   if (MAX_TEXT_BYTES(reason) > 500) errors.reason = 'Alasan maksimal 500 karakter.';
   if (Object.keys(errors).length > 0) failure(errors);
 
-  if (user.role === 'wali_kelas') {
+  const isStudentPicketOnly = !['admin', 'piket'].includes(user.role) && user.isStudentPicketToday;
+  const isWaliOnly = user.role === 'wali_kelas' && !isStudentPicketOnly;
+
+  if (isStudentPicketOnly && attendableType !== 'student') {
+    failure(
+      { attendable_type: 'Guru piket kehadiran siswa hanya dapat menginput absensi siswa.' },
+      'Guru piket kehadiran siswa hanya dapat menginput absensi siswa.',
+    );
+  }
+  if (isWaliOnly) {
     if (attendableType !== 'student') {
       failure({ attendable_type: 'Wali kelas hanya dapat menginput absensi siswa perwaliannya.' }, 'Wali kelas hanya dapat menginput absensi siswa perwaliannya.');
     }
@@ -80,7 +89,7 @@ export async function storeManualAction(ctx: Ctx): Promise<Response> {
   if (status === 'dinas' && attendableType !== 'teacher') {
     failure({ status: 'Status Dinas Luar hanya berlaku untuk Guru.' });
   }
-  if (user.role !== 'wali_kelas') {
+  if (!isWaliOnly) {
     await assertActiveSchoolDayAction(ctx, setting, date, today, 'date');
   }
 
@@ -96,7 +105,7 @@ export async function storeManualAction(ctx: Ctx): Promise<Response> {
     if (error) throw new Error(error.message);
     if (!row) failure({ attendable_id: 'Siswa tidak ditemukan.' }, 'Data siswa tidak ditemukan.');
     const s = row as StudentRow;
-    if (user.role === 'wali_kelas' && !user.homeroomClassIds.includes(Number(s.class_id))) {
+    if (isWaliOnly && !user.homeroomClassIds.includes(Number(s.class_id))) {
       failure({ attendable_id: 'Siswa bukan anggota kelas perwalian Anda pada tahun ajaran aktif.' }, 'Siswa bukan anggota kelas perwalian Anda pada tahun ajaran aktif.');
     }
     entity = { id: Number(s.id), name: s.name, is_active: Boolean(s.is_active), class_id: Number(s.class_id) };
@@ -167,6 +176,9 @@ export async function updateCorrectionAction(ctx: Ctx, attendanceId: number): Pr
   if (error) throw new Error(error.message);
   if (!row) failure({ attendance: 'Catatan kehadiran tidak ditemukan.' }, 'Catatan kehadiran tidak ditemukan.');
   const attendance = row as AttendanceRow;
+  if (!['admin', 'piket'].includes(user.role) && attendance.attendable_type !== 'student') {
+    throw new HttpError(403, 'Guru piket kehadiran siswa hanya berwenang mengelola kehadiran siswa.');
+  }
 
   await assertActiveSchoolDayAction(ctx, setting, attendance.date, today, 'attendance');
 
@@ -242,6 +254,9 @@ export async function updateNotesAction(ctx: Ctx, attendanceId: number): Promise
   if (error) throw new Error(error.message);
   if (!row) failure({ attendance: 'Catatan kehadiran tidak ditemukan.' }, 'Catatan kehadiran tidak ditemukan.');
   const attendance = row as AttendanceRow;
+  if (!['admin', 'piket'].includes(user.role) && attendance.attendable_type !== 'student') {
+    throw new HttpError(403, 'Guru piket kehadiran siswa hanya berwenang mengelola kehadiran siswa.');
+  }
 
   await assertActiveSchoolDayAction(ctx, setting, attendance.date, today, 'notes');
 
@@ -307,7 +322,7 @@ export async function generateAbsentAction(ctx: Ctx): Promise<Response> {
 
 /** POST /api/attendance/scan */
 export async function scanAction(ctx: Ctx): Promise<Response> {
-  const user = await requireUser(ctx, ['admin', 'piket']);
+  const user = await requireUser(ctx, ['admin', 'piket'], { allowStudentPicket: true });
   const { data } = await readBody(ctx);
   const token = text(data, 'qr_token');
   const errors: Record<string, string> = {};
@@ -347,7 +362,7 @@ export async function scanAction(ctx: Ctx): Promise<Response> {
 
 /** POST /api/location/verify */
 export async function verifyLocationAction(ctx: Ctx): Promise<Response> {
-  await requireUser(ctx, ['admin', 'piket']);
+  await requireUser(ctx, ['admin', 'piket'], { allowStudentPicket: true });
   const { data } = await readBody(ctx);
   const lat = typeof data.latitude === 'number' ? data.latitude : Number(data.latitude);
   const lng = typeof data.longitude === 'number' ? data.longitude : Number(data.longitude);
@@ -389,7 +404,7 @@ export async function verifyLocationAction(ctx: Ctx): Promise<Response> {
 
 /** GET /api/attendance/today */
 export async function todayAttendanceAction(ctx: Ctx): Promise<Response> {
-  const user = await requireUser(ctx, ['admin', 'piket', 'wali_kelas']);
+  const user = await requireUser(ctx, ['admin', 'piket', 'wali_kelas'], { allowStudentPicket: true });
   const setting = await getSetting(ctx);
   const today = nowInTz(setting.timezone).date;
   const rows = await getTodayAttendances(ctx, today, user);

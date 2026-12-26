@@ -2,7 +2,6 @@ import {
   Camera,
   CameraRotate,
   CheckCircle,
-  CircleNotch,
   Clock,
   Info,
   LockKey,
@@ -22,8 +21,8 @@ import { Head, usePage } from '../lib/navigation';
 import { queryClient } from '../lib/queryClient';
 import { usePicketLocation } from '../services/geolocation';
 import { getJson, HttpStatusError, postJson } from '../services/http';
-import { playScanSound } from '../services/sound';
-import { primeScanSpeech, speakScanFeedback, stopScanSpeech } from '../services/speech';
+import { playScanSound, unlockScanAudio } from '../services/sound';
+import { primeScanSpeech, speakScanFeedback, stopScanSpeech, unlockScanSpeech } from '../services/speech';
 import {
   AttendanceRecord,
   Classroom,
@@ -49,7 +48,9 @@ export default function KioskPage() {
   const { props } = usePage<KioskProps>();
   const { auth, schoolSetting, teachers, classes, students, todayAttendances: initialAttendances } = props;
   const isPiketGeofenced =
-    auth.user?.role === 'piket' && Boolean(schoolSetting?.picketLocationEnabled);
+    (auth.user?.role === 'piket' ||
+      (auth.user?.role !== 'admin' && Boolean(auth.user?.isStudentPicketToday))) &&
+    Boolean(schoolSetting?.picketLocationEnabled);
   const locationConfigured =
     schoolSetting?.locationLatitude != null && schoolSetting?.locationLongitude != null;
   const picketLocation = usePicketLocation({
@@ -59,9 +60,7 @@ export default function KioskPage() {
   });
 
   const [todayAttendances, setTodayAttendances] = useState<AttendanceRecord[]>(initialAttendances);
-  const [tokenInput, setTokenInput] = useState('');
   const [scanResult, setScanResult] = useState<ScanEvaluation | null>(null);
-  const [scanning, setScanning] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
@@ -83,7 +82,6 @@ export default function KioskPage() {
   );
 
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const scanningRef = useRef(false);
   const mutedRef = useRef(false);
   const lastDecodedRef = useRef<{ token: string; at: number }>({ token: '', at: 0 });
@@ -110,10 +108,21 @@ export default function KioskPage() {
     };
   }, []);
 
+  const unlockAudioFeedback = useCallback(() => {
+    if (mutedRef.current) return;
+    unlockScanAudio();
+    unlockScanSpeech();
+  }, []);
+
   useEffect(() => {
     primeScanSpeech();
     registerUnlockHandler(() => setUnlockOpen(true));
+    const onFirstGesture = () => unlockAudioFeedback();
+    window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
     return () => {
+      window.removeEventListener('pointerdown', onFirstGesture, { capture: true });
+      window.removeEventListener('keydown', onFirstGesture, { capture: true });
       registerUnlockHandler(null);
       setKioskLocked(false);
       stopScanSpeech();
@@ -125,7 +134,7 @@ export default function KioskPage() {
         wakeLockRef.current = null;
       }
     };
-  }, [registerUnlockHandler, setKioskLocked]);
+  }, [registerUnlockHandler, setKioskLocked, unlockAudioFeedback]);
 
   // Keep screen awake via Screen Wake Lock API while Kiosk Mode is locked
   useEffect(() => {
@@ -210,7 +219,6 @@ export default function KioskPage() {
       if (!cleaned || scanningRef.current) return;
 
       scanningRef.current = true;
-      setScanning(true);
 
       try {
         let coordsPayload: { latitude?: number; longitude?: number } = {};
@@ -274,14 +282,9 @@ export default function KioskPage() {
         speakScanFeedback(errEval, mutedRef.current);
       } finally {
         scanningRef.current = false;
-        setScanning(false);
-        setTokenInput('');
-        if (!unlockOpen) {
-          inputRef.current?.focus();
-        }
       }
     },
-    [refreshToday, scheduleFeedbackClear, unlockOpen, isPiketGeofenced, picketLocation],
+    [refreshToday, scheduleFeedbackClear, isPiketGeofenced, picketLocation],
   );
 
   const submitQrTokenRef = useRef(submitQrToken);
@@ -386,11 +389,6 @@ export default function KioskPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [unlockOpen]);
 
-  const handleManualSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void submitQrToken(tokenInput);
-  };
-
   const handleLockKiosk = async () => {
     setKioskLocked(true);
     try {
@@ -470,7 +468,16 @@ export default function KioskPage() {
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => setMuted((m) => !m)}
+              onClick={() => {
+                const nextMuted = !muted;
+                if (nextMuted) {
+                  stopScanSpeech();
+                } else {
+                  unlockScanAudio();
+                  unlockScanSpeech();
+                }
+                setMuted(nextMuted);
+              }}
               aria-label={muted ? 'Aktifkan suara beep' : 'Bisukan suara beep'}
               title={muted ? 'Suara dibisukan' : 'Suara aktif'}
             >
@@ -483,7 +490,10 @@ export default function KioskPage() {
               <button
                 type="button"
                 className="btn btn-tonal btn-sm"
-                onClick={() => void handleLockKiosk()}
+                onClick={() => {
+                  unlockAudioFeedback();
+                  void handleLockKiosk();
+                }}
                 aria-label="Kunci Pemindai QR"
                 title="Kunci Pemindai QR"
               >
@@ -544,7 +554,10 @@ export default function KioskPage() {
                     <button
                       type="button"
                       className="btn-icon scanner-control-icon"
-                      onClick={() => setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))}
+                      onClick={() => {
+                        unlockAudioFeedback();
+                        setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+                      }}
                       aria-label="Ganti kamera depan atau belakang"
                       title={facingMode === 'environment' ? 'Kamera Belakang (klik untuk ganti Depan)' : 'Kamera Depan (klik untuk ganti Belakang)'}
                     >
@@ -570,7 +583,10 @@ export default function KioskPage() {
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setCameraActive(true)}
+                    onClick={() => {
+                      unlockAudioFeedback();
+                      setCameraActive(true);
+                    }}
                   >
                     <md-ripple />
                     <Camera size={16} aria-hidden="true" />
@@ -579,37 +595,6 @@ export default function KioskPage() {
                 </div>
               )}
             </div>
-
-            <form onSubmit={handleManualSubmit} className="kiosk-token-form">
-              <div className="kiosk-token-field">
-                <input
-                  id="kiosk-token-input"
-                  ref={inputRef}
-                  type="text"
-                  className="control-input mono kiosk-token-input"
-                  aria-label="Token QR / Pemindai USB"
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  autoComplete="off"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  className="btn btn-primary kiosk-token-submit"
-                  disabled={scanning || !tokenInput.trim() || !isOnline}
-                  aria-label={scanning ? 'Memproses token' : 'Pindai Token'}
-                  title={scanning ? 'Memproses...' : 'Pindai Token'}
-                >
-                  <md-ripple />
-                  {scanning ? (
-                    <CircleNotch size={16} weight="bold" className="kiosk-token-spin" aria-hidden="true" />
-                  ) : (
-                    <QrCode size={16} weight="bold" aria-hidden="true" />
-                  )}
-                  <span>{scanning ? 'Memproses...' : 'Pindai Token'}</span>
-                </button>
-              </div>
-            </form>
 
             <div className="scan-feedback-overlay" aria-live="polite" aria-atomic="true">
               {scanResult && (

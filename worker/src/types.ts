@@ -173,6 +173,7 @@ export interface AuthUser {
   homeroomClassIds: number[];
   additionalTasks: string[];
   isWakaKurikulum: boolean;
+  isStudentPicketToday: boolean;
 }
 
 export interface PageResult {

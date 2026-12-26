@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hasStudentPicketTask } from './context';
 import { isDateInHoliday } from './holiday';
 import { distanceMetersTo, verifyActorLocation } from './location';
 import type { AuthUser, SchoolSettingRow } from './types';
@@ -36,6 +37,7 @@ const PIKET_USER: AuthUser = {
   homeroomClassIds: [],
   additionalTasks: [],
   isWakaKurikulum: false,
+  isStudentPicketToday: false,
 };
 
 describe('location geofencing', () => {
@@ -53,6 +55,31 @@ describe('location geofencing', () => {
   it('skips geofencing check for admin even when enabled', () => {
     const admin: AuthUser = { ...PIKET_USER, role: 'admin' };
     expect(verifyActorLocation(BASE_SETTING, admin, null, null)).toBeNull();
+  });
+
+  it('enforces geofencing for guru with active student picket duty today', () => {
+    const guruPiket: AuthUser = {
+      ...PIKET_USER,
+      role: 'guru',
+      teacher_id: 5,
+      isStudentPicketToday: true,
+    };
+    expect(verifyActorLocation(BASE_SETTING, guruPiket, -6.2, 106.8)).toBeNull();
+    expect(verifyActorLocation(BASE_SETTING, guruPiket, null, null)?.code).toBe('LOCATION_REQUIRED');
+    expect(verifyActorLocation(BASE_SETTING, guruPiket, -6.21, 106.8)?.code).toBe('LOCATION_OUT_OF_RANGE');
+
+    const regularGuru: AuthUser = { ...guruPiket, isStudentPicketToday: false };
+    expect(verifyActorLocation(BASE_SETTING, regularGuru, null, null)).toBeNull();
+  });
+});
+
+describe('hasStudentPicketTask helper', () => {
+  it('matches Piket kehadiran siswa in comma-separated or JSON formats', () => {
+    expect(hasStudentPicketTask('Piket kehadiran siswa')).toBe(true);
+    expect(hasStudentPicketTask('Piket gerbang madrasah, piket kehadiran siswa')).toBe(true);
+    expect(hasStudentPicketTask('["Piket kantor","Piket kehadiran siswa"]')).toBe(true);
+    expect(hasStudentPicketTask('Piket gerbang madrasah, Piket kantor')).toBe(false);
+    expect(hasStudentPicketTask(null)).toBe(false);
   });
 });
 

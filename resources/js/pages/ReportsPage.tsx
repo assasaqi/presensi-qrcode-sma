@@ -206,9 +206,11 @@ export default function ReportsPage() {
   const isAdmin = auth.user?.role === 'admin';
   const isPiket = auth.user?.role === 'piket';
   const isKepalaMadrasah = auth.user?.role === 'kepala_madrasah';
-  const canManageAttendance = isAdmin || isPiket;
+  const isStudentPicket = !isAdmin && !isPiket && !isKepalaMadrasah && Boolean(auth.user?.isStudentPicketToday);
+  const canManageAttendance = isAdmin || isPiket || isStudentPicket;
   const canViewLogs = isAdmin || isKepalaMadrasah;
   const isWali = auth.user?.role === 'wali_kelas';
+  const isWaliOnly = isWali && !isStudentPicket;
   const [alpaConfirmOpen, setAlpaConfirmOpen] = useState(false);
   const [generatingAlpa, setGeneratingAlpa] = useState(false);
 
@@ -236,7 +238,7 @@ export default function ReportsPage() {
     setSelectedClassId(filters.classId);
   }, [filters]);
 
-  const effectiveTarget: AttendableType = isWali ? 'student' : target;
+  const effectiveTarget: AttendableType = isWaliOnly || isStudentPicket ? 'student' : target;
   const isTeacher = effectiveTarget === 'teacher';
   const isDateNotToday = selectedDate !== today;
   const isActionDisabled = isOffDay || isDateNotToday;
@@ -273,7 +275,7 @@ export default function ReportsPage() {
     (overrides?: Partial<{ tab: ReportTab; date: string; target: AttendableType; classId: string }>) => {
       const nextTab = overrides?.tab ?? tab;
       const nextDate = overrides?.date ?? selectedDate;
-      const nextTarget = isWali ? 'student' : (overrides?.target ?? effectiveTarget);
+      const nextTarget = isWaliOnly || isStudentPicket ? 'student' : (overrides?.target ?? effectiveTarget);
       const nextClassId = overrides?.classId ?? selectedClassId;
 
       if (nextTab === 'logs') return {};
@@ -286,7 +288,7 @@ export default function ReportsPage() {
 
       return params;
     },
-    [tab, selectedDate, effectiveTarget, selectedClassId, isWali],
+    [tab, selectedDate, effectiveTarget, selectedClassId, isWaliOnly, isStudentPicket],
   );
 
   const navigateReport = useCallback(
@@ -524,7 +526,7 @@ export default function ReportsPage() {
               syncUrlOnly({ classId: e.target.value });
             }}
           >
-            {!isWali && <option value="all">Semua Kelas</option>}
+            {!isWaliOnly && <option value="all">Semua Kelas</option>}
             {classes.map((c) => (
               <option key={c.id} value={String(c.id)}>
                 {c.name}

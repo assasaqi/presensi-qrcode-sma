@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.0.0',
-  releasedAt: '25 Desember 2026',
+  version: '2.2.0',
+  releasedAt: '26 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Arsitektur TanStack Router & TanStack Query untuk navigasi instan di Cloudflare Workers + Supabase',
-    'Kalender pendidikan, jadwal piket geofencing, rekap jadwal mengajar & kartu QR guru',
-    'Pengaturan Google reCAPTCHA v2, peran Kepala Madrasah & Waka Kurikulum',
+    'Pembaruan Dashboard dengan ringkasan per peran (Guru/Siswa), kolom dapat diurutkan, dan tampilan kartu mobile',
+    'Desain & ukuran kartu QR PDF disamakan dengan JPG, token QR lebih ringkas, dan pemindaian Kiosk tanpa form manual',
+    'Jadwal piket guru mendukung banyak tugas/kegiatan sekaligus serta lebih dari satu jadwal per hari',
   ],
 } as const;
 

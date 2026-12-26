@@ -1,6 +1,9 @@
 import type { ScanEvaluation } from '../types/attendance';
 
 let speakTimer: number | null = null;
+let speechUnlocked = false;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let voicesListenerAttached = false;
 
 export interface ScanNotification {
   title: string;
@@ -58,6 +61,48 @@ export function primeScanSpeech(): void {
   if (!synth) return;
   try {
     synth.getVoices();
+    if (!voicesListenerAttached && typeof synth.addEventListener === 'function') {
+      voicesListenerAttached = true;
+      synth.addEventListener('voiceschanged', () => {
+        try {
+          synth.getVoices();
+        } catch {
+          // ignore
+        }
+      });
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Unlock Web Speech synthesis synchronously inside a user gesture so later
+ * async scan callbacks (after QR decode + fetch) can speak on iOS WebKit.
+ */
+export function unlockScanSpeech(): void {
+  if (speechUnlocked) return;
+  const synth = getSynth();
+  if (!synth) return;
+  try {
+    primeScanSpeech();
+    if (synth.speaking || synth.pending) {
+      speechUnlocked = true;
+      return;
+    }
+    const primer = new SpeechSynthesisUtterance(' ');
+    primer.lang = 'id-ID';
+    primer.volume = 0;
+    primer.rate = 1;
+    activeUtterance = primer;
+    primer.onend = () => {
+      if (activeUtterance === primer) activeUtterance = null;
+    };
+    primer.onerror = () => {
+      if (activeUtterance === primer) activeUtterance = null;
+    };
+    synth.speak(primer);
+    speechUnlocked = true;
   } catch {
     // ignore
   }
@@ -194,10 +239,13 @@ export function stopScanSpeech(): void {
     window.clearTimeout(speakTimer);
     speakTimer = null;
   }
+  activeUtterance = null;
   const synth = getSynth();
   if (!synth) return;
   try {
-    synth.cancel();
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+    }
   } catch {
     // ignore
   }
@@ -227,6 +275,14 @@ export function speakScanFeedback(result: ScanEvaluation, muted: boolean): void 
         utterance.voice = voice;
         utterance.lang = voice.lang;
       }
+      // Keep module-level reference so iOS Safari does not GC the utterance mid-speech.
+      activeUtterance = utterance;
+      utterance.onend = () => {
+        if (activeUtterance === utterance) activeUtterance = null;
+      };
+      utterance.onerror = () => {
+        if (activeUtterance === utterance) activeUtterance = null;
+      };
       synth.speak(utterance);
     } catch {
       // ignore

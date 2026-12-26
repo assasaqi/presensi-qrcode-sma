@@ -25,6 +25,7 @@ export async function baseProps(ctx: Ctx): Promise<Record<string, unknown>> {
             homeroomClassIds: u.homeroomClassIds,
             additionalTasks: u.additionalTasks,
             isWakaKurikulum: u.isWakaKurikulum,
+            isStudentPicketToday: u.isStudentPicketToday,
           }
         : null,
     },

@@ -91,6 +91,51 @@ const MTS_JABATAN_GROUPS: ReadonlyArray<{ label: string; options: readonly strin
 
 const MTS_JABATAN_SET = new Set(MTS_JABATAN_GROUPS.flatMap((group) => group.options));
 
+const CUSTOM_TASK_OPTION = '__custom__';
+
+const MTS_TUGAS_TAMBAHAN_GROUPS: ReadonlyArray<{
+  label: string;
+  options: ReadonlyArray<{ value: string; label: string; adminOnly?: boolean }>;
+}> = [
+  {
+    label: 'Wakil Kepala Madrasah',
+    options: [
+      {
+        value: 'Waka Kurikulum',
+        label: 'Waka Kurikulum (kelola jadwal & kalender)',
+        adminOnly: true,
+      },
+      { value: 'Waka Kesiswaan', label: 'Waka Kesiswaan' },
+      { value: 'Waka Sarana dan Prasarana', label: 'Waka Sarana dan Prasarana' },
+      { value: 'Waka Humas', label: 'Waka Humas' },
+    ],
+  },
+  {
+    label: 'Koordinator & Pengelola Unit',
+    options: [
+      { value: 'Wali Kelas', label: 'Wali Kelas' },
+      { value: 'Kepala Perpustakaan', label: 'Kepala Perpustakaan' },
+      { value: 'Kepala Laboratorium IPA', label: 'Kepala Laboratorium IPA' },
+      { value: 'Kepala Laboratorium Komputer', label: 'Kepala Laboratorium Komputer' },
+      { value: 'Koordinator Bimbingan Konseling (BK)', label: 'Koordinator Bimbingan Konseling (BK)' },
+      { value: 'Bendahara Madrasah', label: 'Bendahara Madrasah' },
+      { value: 'Petugas Piket', label: 'Petugas Piket' },
+    ],
+  },
+  {
+    label: 'Pembina Kegiatan',
+    options: [
+      { value: 'Pembina OSIS', label: 'Pembina OSIS' },
+      { value: 'Pembina Pramuka', label: 'Pembina Pramuka' },
+      { value: 'Pembina Ekstrakurikuler', label: 'Pembina Ekstrakurikuler' },
+    ],
+  },
+];
+
+const MTS_TUGAS_TAMBAHAN_VALUE_SET = new Set(
+  MTS_TUGAS_TAMBAHAN_GROUPS.flatMap((group) => group.options.map((opt) => opt.value.toLowerCase())),
+);
+
 export default function MasterDataPage() {
   const { props } = usePage<MasterDataProps>();
   const { mutate } = useAppNavigation();
@@ -144,7 +189,9 @@ export default function MasterDataPage() {
 
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
+  const [customTaskMode, setCustomTaskMode] = useState(false);
   const [taskDraft, setTaskDraft] = useState('');
+  const customTaskInputRef = useRef<HTMLInputElement>(null);
   const teacherForm = useForm({
     nip: '',
     nuptk: '',
@@ -245,6 +292,7 @@ export default function MasterDataPage() {
 
   const openTeacherCreate = () => {
     setEditingTeacher(null);
+    setCustomTaskMode(false);
     setTaskDraft('');
     teacherForm.clearErrors();
     teacherForm.setData({
@@ -260,6 +308,7 @@ export default function MasterDataPage() {
 
   const openTeacherEdit = (t: Teacher) => {
     setEditingTeacher(t);
+    setCustomTaskMode(false);
     setTaskDraft('');
     teacherForm.clearErrors();
     teacherForm.setData({
@@ -273,23 +322,13 @@ export default function MasterDataPage() {
     setTeacherModalOpen(true);
   };
 
-  const addAdditionalTask = (rawTask: string) => {
-    const clean = rawTask.trim().replace(/\s+/g, ' ');
+  const applyCustomAdditionalTask = (rawTask: string) => {
+    const clean = rawTask.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!clean) return;
     if (isWakaOnly && clean.toLowerCase() === 'waka kurikulum') return;
-    const exists = teacherForm.data.additional_tasks.some((t) => t.toLowerCase() === clean.toLowerCase());
-    if (!exists && teacherForm.data.additional_tasks.length < 12) {
-      teacherForm.setData('additional_tasks', [...teacherForm.data.additional_tasks, clean]);
-    }
+    teacherForm.setData('additional_tasks', [clean]);
     setTaskDraft('');
-  };
-
-  const removeAdditionalTask = (task: string) => {
-    if (isWakaOnly && task.toLowerCase() === 'waka kurikulum') return;
-    teacherForm.setData(
-      'additional_tasks',
-      teacherForm.data.additional_tasks.filter((t) => t !== task),
-    );
+    setCustomTaskMode(false);
   };
 
   const openTeacherAccountModal = (t: Teacher) => {
@@ -575,7 +614,6 @@ export default function MasterDataPage() {
                     <th scope="col" style={{ inlineSize: '8.5rem' }}>NISN</th>
                     <th scope="col" className="col-num-center" style={{ inlineSize: '4.25rem' }}>L/P</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Kelas</th>
-                    <th scope="col" style={{ inlineSize: '9.5rem' }}>Token QR</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
                     <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
@@ -583,7 +621,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {pagedStudents.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
                         Belum ada data siswa yang cocok.
                       </td>
                     </tr>
@@ -595,7 +633,6 @@ export default function MasterDataPage() {
                         <td className="num">{s.nisn || '-'}</td>
                         <td className="col-num-center">{s.gender}</td>
                         <td>{classMap.get(s.classId)?.name ?? '-'}</td>
-                        <td className="mono" style={{ fontSize: '0.78rem' }}>{s.qrToken}</td>
                         <td>
                           <span className="status-tag" data-tone={s.isActive ? 'ok' : 'err'}>
                             {s.isActive ? 'Aktif' : 'Nonaktif'}
@@ -763,7 +800,6 @@ export default function MasterDataPage() {
                     <th scope="col" style={{ inlineSize: '8.5rem' }}>PegID</th>
                     <th scope="col" style={{ minInlineSize: '9rem' }}>Jabatan</th>
                     <th scope="col" style={{ minInlineSize: '9.5rem' }}>Tugas Tambahan</th>
-                    {!isWakaOnly && <th scope="col" style={{ inlineSize: '9.5rem' }}>Token QR</th>}
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
                     <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
@@ -771,7 +807,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {pagedTeachers.length === 0 ? (
                     <tr>
-                      <td colSpan={isWakaOnly ? 7 : 8} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
                         Belum ada data guru yang cocok.
                       </td>
                     </tr>
@@ -798,7 +834,6 @@ export default function MasterDataPage() {
                             <span className="cell-sub">-</span>
                           )}
                         </td>
-                        {!isWakaOnly && <td className="mono" style={{ fontSize: '0.78rem' }}>{t.qrToken}</td>}
                         <td>
                           <span className="status-tag" data-tone={t.isActive ? 'ok' : 'err'}>
                             {t.isActive ? 'Aktif' : 'Nonaktif'}
@@ -1176,12 +1211,12 @@ export default function MasterDataPage() {
 
         {printPreviewOpen && (
           <>
-            <style>{`@page { size: A4 portrait; margin: 6mm 8mm; }`}</style>
+            <style>{`@page { size: A4 portrait; margin: 10mm 9mm; }`}</style>
             <div className="print-only-qr-cards" aria-hidden="true">
               {cardEntities.map((card) => (
                 <article key={`print-${effectiveCardTarget}-${card.id}`} className="print-qr-card">
                   <div className="print-qr-card-banner">
-                    <span>{schoolSetting?.name}</span>
+                    <span>{schoolSetting?.name || 'PresensiQR'}</span>
                     <span>{card.badge}</span>
                   </div>
                   <div className="print-qr-card-body">
@@ -1190,11 +1225,11 @@ export default function MasterDataPage() {
                     </div>
                     <div className="print-qr-card-info">
                       <div className="print-qr-card-name">{card.name}</div>
-                      <div>{card.identifier}</div>
-                      <div>{card.sub}</div>
+                      <div className="print-qr-card-sub">{card.sub}</div>
+                      <div className="print-qr-card-id mono">{card.identifier}</div>
                     </div>
                   </div>
-                  <div className="print-qr-card-token">{card.qrToken}</div>
+                  <div className="print-qr-card-foot">Pindai kartu ini di perangkat PresensiQR</div>
                 </article>
               ))}
             </div>
@@ -1373,79 +1408,111 @@ export default function MasterDataPage() {
 
             <div className="field">
               <label htmlFor="tr-tasks">Tugas Tambahan</label>
-              {isAdmin && (
-                <label className="checkbox-pill" style={{ justifySelf: 'start', marginBottom: '0.35rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={teacherForm.data.additional_tasks.some(
-                      (t) => t.toLowerCase() === 'waka kurikulum',
-                    )}
-                    onChange={(e) => {
-                      if (e.target.checked) addAdditionalTask('Waka Kurikulum');
-                      else {
-                        teacherForm.setData(
-                          'additional_tasks',
-                          teacherForm.data.additional_tasks.filter(
-                            (t) => t.toLowerCase() !== 'waka kurikulum',
-                          ),
-                        );
-                      }
-                    }}
-                  />
-                  <span>Waka Kurikulum (kelola jadwal &amp; kalender)</span>
-                </label>
-              )}
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <input
-                  id="tr-tasks"
-                  type="text"
-                  className="control-input"
-                  placeholder="Tambah tugas lain, lalu tekan Tambah"
-                  value={taskDraft}
-                  onChange={(e) => setTaskDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addAdditionalTask(taskDraft);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => addAdditionalTask(taskDraft)}
-                >
-                  Tambah
-                </button>
-              </div>
-              {teacherForm.data.additional_tasks.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.4rem' }}>
-                  {teacherForm.data.additional_tasks.map((task) => {
-                    const lockedWaka = isWakaOnly && task.toLowerCase() === 'waka kurikulum';
-                    return (
-                      <span key={task} className="status-tag" data-tone="info">
-                        <span>{task}</span>
-                        {!lockedWaka && (
-                          <button
-                            type="button"
-                            onClick={() => removeAdditionalTask(task)}
-                            aria-label={`Hapus tugas ${task}`}
-                            style={{
-                              border: 0,
-                              background: 'transparent',
-                              cursor: 'pointer',
-                              padding: '0 0 0 0.25rem',
-                              fontWeight: 700,
-                            }}
-                          >
-                            ×
-                          </button>
+              {(() => {
+                const selectedAdditionalTask = teacherForm.data.additional_tasks[0] ?? '';
+                const hasLockedWaka =
+                  isWakaOnly &&
+                  teacherForm.data.additional_tasks.some((t) => t.toLowerCase() === 'waka kurikulum');
+                const selectValue = customTaskMode
+                  ? CUSTOM_TASK_OPTION
+                  : hasLockedWaka
+                    ? 'Waka Kurikulum'
+                    : selectedAdditionalTask;
+                return (
+                  <>
+                    <select
+                      id="tr-tasks"
+                      name="additional_tasks_picker"
+                      className="control-input"
+                      value={selectValue}
+                      disabled={hasLockedWaka}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value === CUSTOM_TASK_OPTION) {
+                          setCustomTaskMode(true);
+                          setTaskDraft(
+                            selectedAdditionalTask &&
+                              !MTS_TUGAS_TAMBAHAN_VALUE_SET.has(selectedAdditionalTask.toLowerCase())
+                              ? selectedAdditionalTask
+                              : '',
+                          );
+                          queueMicrotask(() => customTaskInputRef.current?.focus());
+                          return;
+                        }
+                        setCustomTaskMode(false);
+                        setTaskDraft('');
+                        teacherForm.setData('additional_tasks', value ? [value] : []);
+                      }}
+                    >
+                      <option value="">— Tidak ada tugas tambahan —</option>
+                      {selectedAdditionalTask &&
+                        !hasLockedWaka &&
+                        !MTS_TUGAS_TAMBAHAN_VALUE_SET.has(selectedAdditionalTask.toLowerCase()) && (
+                          <option value={selectedAdditionalTask}>{selectedAdditionalTask}</option>
                         )}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
+                      {MTS_TUGAS_TAMBAHAN_GROUPS.map((group) => {
+                        const options = group.options.filter(
+                          (opt) => !opt.adminOnly || isAdmin || (hasLockedWaka && opt.value === 'Waka Kurikulum'),
+                        );
+                        if (options.length === 0) return null;
+                        return (
+                          <optgroup key={group.label} label={group.label}>
+                            {options.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
+                      {!hasLockedWaka && (
+                        <optgroup label="Lainnya">
+                          <option value={CUSTOM_TASK_OPTION}>Lainnya (tulis manual)...</option>
+                        </optgroup>
+                      )}
+                    </select>
+                    {customTaskMode && !hasLockedWaka && (
+                      <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <input
+                          ref={customTaskInputRef}
+                          id="tr-tasks-custom"
+                          type="text"
+                          className="control-input"
+                          aria-label="Tulis nama tugas tambahan"
+                          placeholder="Tulis nama tugas tambahan, lalu tekan Terapkan"
+                          maxLength={80}
+                          value={taskDraft}
+                          onChange={(e) => setTaskDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                              e.preventDefault();
+                              applyCustomAdditionalTask(taskDraft);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={!taskDraft.trim()}
+                          onClick={() => applyCustomAdditionalTask(taskDraft)}
+                        >
+                          Terapkan
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setTaskDraft('');
+                            setCustomTaskMode(false);
+                          }}
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               {teacherForm.errors.additional_tasks && (
                 <span className="error-msg">{teacherForm.errors.additional_tasks}</span>
               )}

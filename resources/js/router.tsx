@@ -39,12 +39,15 @@ export function homePathForRole(role: Role): string {
 }
 
 function canAccess(
-  user: Pick<User, 'role' | 'isWakaKurikulum'>,
+  user: Pick<User, 'role' | 'isWakaKurikulum' | 'isStudentPicketToday'>,
   roles: Role[],
-  allowWaka = false,
+  allowWakaOrOpts: boolean | { allowWaka?: boolean; allowStudentPicket?: boolean } = false,
 ): boolean {
   if (roles.includes(user.role)) return true;
-  return allowWaka && Boolean(user.isWakaKurikulum);
+  const opts =
+    typeof allowWakaOrOpts === 'boolean' ? { allowWaka: allowWakaOrOpts } : allowWakaOrOpts;
+  if (opts.allowWaka && Boolean(user.isWakaKurikulum)) return true;
+  return Boolean(opts.allowStudentPicket) && Boolean(user.isStudentPicketToday);
 }
 
 function PageLoadingFallback() {
@@ -153,14 +156,14 @@ function makeGuardedRoute(
   path: string,
   Component: ComponentType,
   roles: Role[],
-  allowWaka = false,
+  allowWakaOrOpts: boolean | { allowWaka?: boolean; allowStudentPicket?: boolean } = false,
 ) {
   return createRoute({
     getParentRoute: () => authLayoutRoute,
     path,
     beforeLoad: ({ context }) => {
       const user = (context as { session: SharedPageProps }).session.auth.user!;
-      if (!canAccess(user, roles, allowWaka)) {
+      if (!canAccess(user, roles, allowWakaOrOpts)) {
         setFlashMessage({ error: 'Akses ditolak untuk peran Anda.' });
         throw redirect({ to: homePathForRole(user.role) as never });
       }
@@ -181,8 +184,10 @@ const routeTree = rootRoute.addChildren([
     makeGuardedRoute('/guru', GuruPage, ['guru']),
     makeGuardedRoute('/guru/schedule', GuruPage, ['guru']),
     makeGuardedRoute('/kartu-qr-saya', GuruCardPage, ['guru', 'wali_kelas']),
-    makeGuardedRoute('/kiosk', KioskPage, ['admin', 'piket']),
-    makeGuardedRoute('/reports/daily', ReportsPage, ['admin', 'piket', 'wali_kelas', 'kepala_madrasah']),
+    makeGuardedRoute('/kiosk', KioskPage, ['admin', 'piket'], { allowStudentPicket: true }),
+    makeGuardedRoute('/reports/daily', ReportsPage, ['admin', 'piket', 'wali_kelas', 'kepala_madrasah'], {
+      allowStudentPicket: true,
+    }),
     makeGuardedRoute('/reports/logs', ReportsPage, ['admin', 'kepala_madrasah']),
     makeGuardedRoute('/reports/monthly', MonthlyReportPage, ['admin', 'wali_kelas']),
     makeGuardedRoute('/cards', MasterDataPage, ['admin', 'wali_kelas']),

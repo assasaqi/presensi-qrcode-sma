@@ -27,7 +27,35 @@ interface PicketFormData {
   day_of_week: string;
   jam_masuk: string;
   jam_pulang: string;
-  kegiatan: string;
+  kegiatan: string[];
+}
+
+function parseKegiatanList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  let parts: string[] = [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      parts = Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [trimmed];
+    } catch {
+      parts = trimmed.split(',');
+    }
+  } else {
+    parts = trimmed.split(',');
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of parts) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+  }
+  return result;
 }
 
 interface ConfirmActionState {
@@ -66,17 +94,8 @@ export default function PicketSchedulePage() {
     day_of_week: String(DAY_ORDER[0]),
     jam_masuk: '',
     jam_pulang: '',
-    kegiatan: '',
+    kegiatan: [],
   });
-
-  const selectedDay = Number(form.data.day_of_week);
-  const assignedTeacherIds = useMemo(() => {
-    return new Set(
-      schedules
-        .filter((row) => row.dayOfWeek === selectedDay && row.id !== editingSchedule?.id)
-        .map((row) => row.teacherId),
-    );
-  }, [schedules, selectedDay, editingSchedule]);
 
   const filteredSchedules = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -94,15 +113,14 @@ export default function PicketSchedulePage() {
     });
   }, [schedules, search]);
 
-  const pickTeacherForDay = (day: number, ignoreId?: number): string => {
+  const pickDefaultTeacher = (day: number): string => {
     const assigned = new Set(
-      schedules
-        .filter((row) => row.dayOfWeek === day && row.id !== ignoreId)
-        .map((row) => row.teacherId),
+      schedules.filter((row) => row.dayOfWeek === day).map((row) => row.teacherId),
     );
     const candidate =
       teachers.find((teacher) => teacher.isActive && !assigned.has(teacher.id)) ??
-      teachers.find((teacher) => !assigned.has(teacher.id));
+      teachers.find((teacher) => teacher.isActive) ??
+      teachers[0];
     return candidate ? String(candidate.id) : '';
   };
 
@@ -110,11 +128,11 @@ export default function PicketSchedulePage() {
     setEditingSchedule(null);
     form.clearErrors();
     form.setData({
-      teacher_id: pickTeacherForDay(day),
+      teacher_id: pickDefaultTeacher(day),
       day_of_week: String(day),
       jam_masuk: '',
       jam_pulang: '',
-      kegiatan: '',
+      kegiatan: [],
     });
     setModalOpen(true);
   };
@@ -127,7 +145,7 @@ export default function PicketSchedulePage() {
       day_of_week: String(row.dayOfWeek),
       jam_masuk: row.jamMasuk ?? '',
       jam_pulang: row.jamPulang ?? '',
-      kegiatan: row.kegiatan ?? '',
+      kegiatan: parseKegiatanList(row.kegiatan),
     });
     setModalOpen(true);
   };
@@ -135,19 +153,19 @@ export default function PicketSchedulePage() {
   const handleDayChange = (value: string) => {
     form.clearErrors();
     const day = Number(value);
-    const assigned = new Set(
-      schedules
-        .filter((row) => row.dayOfWeek === day && row.id !== editingSchedule?.id)
-        .map((row) => row.teacherId),
-    );
-    const currentTeacherId = Number(form.data.teacher_id);
     form.setData({
       ...form.data,
       day_of_week: value,
-      teacher_id: assigned.has(currentTeacherId)
-        ? pickTeacherForDay(day, editingSchedule?.id)
-        : form.data.teacher_id,
+      teacher_id: form.data.teacher_id || pickDefaultTeacher(day),
     });
+  };
+
+  const toggleKegiatan = (option: string) => {
+    const exists = form.data.kegiatan.includes(option);
+    const next = exists
+      ? form.data.kegiatan.filter((item) => item !== option)
+      : [...form.data.kegiatan, option];
+    form.setData('kegiatan', next);
   };
 
   const submitPicket = (event: FormEvent) => {
@@ -307,7 +325,21 @@ export default function PicketSchedulePage() {
                           )}
                         </div>
                       </td>
-                      <td className="col-kegiatan">{row.kegiatan || '-'}</td>
+                      <td className="col-kegiatan">
+                        {(() => {
+                          const tasks = parseKegiatanList(row.kegiatan);
+                          if (tasks.length === 0) return '-';
+                          return (
+                            <div className="picket-kegiatan-tags">
+                              {tasks.map((task) => (
+                                <span key={task} className="status-tag" data-tone="info">
+                                  {task}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       {canManage && (
                         <td className="col-aksi no-print" style={{ textAlign: 'right' }}>
                           <RowActionMenu
@@ -369,16 +401,12 @@ export default function PicketSchedulePage() {
                 <option value="" disabled>
                   Pilih guru
                 </option>
-                {teachers.map((teacher) => {
-                  const isAssigned = assignedTeacherIds.has(teacher.id);
-                  return (
-                    <option key={teacher.id} value={String(teacher.id)} disabled={isAssigned}>
-                      {teacher.name}
-                      {teacher.isActive ? '' : ' (Nonaktif)'}
-                      {isAssigned ? ' — sudah piket hari ini' : ''}
-                    </option>
-                  );
-                })}
+                {teachers.map((teacher) => (
+                  <option key={teacher.id} value={String(teacher.id)}>
+                    {teacher.name}
+                    {teacher.isActive ? '' : ' (Nonaktif)'}
+                  </option>
+                ))}
               </select>
               {form.errors.teacher_id && <span className="error-msg">{form.errors.teacher_id}</span>}
             </div>
@@ -430,20 +458,36 @@ export default function PicketSchedulePage() {
             </div>
 
             <div className="field">
-              <label htmlFor="picket-kegiatan">Kegiatan</label>
-              <select
-                id="picket-kegiatan"
-                className="control-input"
-                value={form.data.kegiatan}
-                onChange={(e) => form.setData('kegiatan', e.target.value)}
+              <div className="picket-kegiatan-head">
+                <label id="picket-kegiatan-label">Kegiatan / Tugas Piket</label>
+                <span className="cell-sub num">
+                  {form.data.kegiatan.length > 0
+                    ? `${form.data.kegiatan.length} dipilih`
+                    : 'Bisa pilih lebih dari satu'}
+                </span>
+              </div>
+              <div
+                className="picket-kegiatan-grid"
+                role="group"
+                aria-labelledby="picket-kegiatan-label"
               >
-                <option value="">Pilih kegiatan</option>
-                {kegiatanOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+                {kegiatanOptions.map((option) => {
+                  const checked = form.data.kegiatan.includes(option);
+                  return (
+                    <label
+                      key={option}
+                      className={`picket-kegiatan-pill${checked ? ' is-checked' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleKegiatan(option)}
+                      />
+                      <span>{option}</span>
+                    </label>
+                  );
+                })}
+              </div>
               {form.errors.kegiatan && (
                 <span className="error-msg">{form.errors.kegiatan}</span>
               )}

@@ -518,18 +518,21 @@
   }
 
   .mobile-menu-popover {
-    margin: 0 auto;
-    padding: 0.55rem 0.6rem 0.65rem;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0.75rem 0.9rem 0.95rem;
     border: 1px solid var(--border);
+    border-inline: 0;
     border-radius: 1.15rem;
     background: var(--bg-elevated);
     color: var(--ink-primary);
-    inline-size: min(calc(100dvw - 1.5rem), 22rem);
-    max-block-size: calc(100dvh - 7rem);
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: calc(100dvh - 6.5rem);
     overflow-y: auto;
     overscroll-behavior: contain;
     inset: auto;
-    inset-block-end: calc(4.95rem + env(safe-area-inset-bottom, 0px));
+    inset-block-end: calc(4.8rem + env(safe-area-inset-bottom, 0px));
     inset-inline: 0;
     box-shadow: 0 14px 34px rgba(18, 36, 10, 0.16), 0 2px 8px rgba(18, 36, 10, 0.06);
   }
@@ -2317,10 +2320,16 @@
       letter-spacing: 0.02em;
     }
 
-    select.control-input option:hover,
-    select.control-input option:focus-visible {
+    select.control-input option:not(:disabled):hover,
+    select.control-input option:not(:disabled):focus-visible {
       background: var(--bg-hover);
       outline: none;
+    }
+
+    select.control-input option:disabled {
+      color: var(--ink-muted);
+      cursor: not-allowed;
+      opacity: 0.65;
     }
 
     select.control-input option:checked {
@@ -2348,6 +2357,11 @@
     outline: none;
     border-color: var(--brand);
     box-shadow: 0 0 0 2px rgba(47, 93, 24, 0.18);
+  }
+
+  .control-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .picker-trigger {
@@ -4314,6 +4328,68 @@
   .table-wrapper > table.picket-data-table .picket-time-cell {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+
+  .picket-kegiatan-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .picket-kegiatan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .picket-kegiatan-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .picket-kegiatan-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-block-size: 38px;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .picket-kegiatan-pill:hover {
+    border-color: var(--brand);
+    background: var(--bg-hover);
+  }
+
+  .picket-kegiatan-pill.is-checked {
+    border-color: var(--brand);
+    background: var(--brand-tint);
+    color: var(--brand-tint-ink);
+    font-weight: 600;
+  }
+
+  .picket-kegiatan-pill input {
+    inline-size: 15px;
+    block-size: 15px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--brand);
+  }
+
+  @media (max-width: 30em) {
+    .picket-kegiatan-grid {
+      grid-template-columns: 1fr;
+    }
   }
 
   /* Jadwal piket pada portal guru */
@@ -6631,18 +6707,18 @@
     color: #000;
   }
 
-  /* Pratinjau cetak kartu QR: ukuran fisik CR80 (KTP/ID card) 85,6 x 53,98 mm */
+  /* Pratinjau cetak kartu QR: proporsi 640:840 mengikuti desain kartu JPG (60 x 78,75 mm, 3x3 A4) */
   .cards-page.print-preview-active > :not(.print-only-qr-cards) {
     display: none !important;
   }
 
   .print-only-qr-cards {
     display: grid;
-    grid-template-columns: repeat(2, 85.6mm);
-    gap: 2mm 4mm;
+    grid-template-columns: repeat(3, 60mm);
+    gap: 7.5mm 6mm;
     justify-content: center;
     align-content: start;
-    color: #12240a;
+    color: #111827;
   }
 
   .print-qr-card,
@@ -6653,14 +6729,14 @@
   .print-qr-card {
     display: flex;
     flex-direction: column;
-    inline-size: 85.6mm;
-    block-size: 53.98mm;
+    inline-size: 60mm;
+    block-size: 78.75mm;
     overflow: hidden;
-    border: 0.3mm solid #3f5538;
-    border-radius: 2.6mm;
-    background: #fff !important;
-    color: #12240a;
-    font-family: 'DejaVu Sans', 'Segoe UI', Arial, sans-serif;
+    border: 0.25mm solid #d1d5db;
+    border-radius: 0;
+    background: #ffffff !important;
+    color: #111827;
+    font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
     break-inside: avoid;
     page-break-inside: avoid;
     -webkit-print-color-adjust: exact;
@@ -6669,74 +6745,107 @@
 
   .print-qr-card-banner {
     display: flex;
-    flex: 0 0 auto;
+    flex: 0 0 12mm;
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    gap: 2mm;
-    padding: 1.9mm 3mm;
-    border-block-end: 0.25mm solid #b9cdb0;
-    background: #dbead4 !important;
-    font-size: 5.8pt;
-    font-weight: 700;
-    line-height: 1.2;
+    justify-content: center;
+    gap: 0.8mm;
+    padding: 1.5mm 2.5mm;
+    background: #1b5e20 !important;
+    color: #ffffff !important;
+    text-align: center;
   }
 
   .print-qr-card-banner span:first-child {
+    max-inline-size: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 7.2pt;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #ffffff !important;
   }
 
   .print-qr-card-banner span:last-child {
     flex: 0 0 auto;
     white-space: nowrap;
+    font-size: 5pt;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: #dcfce7 !important;
   }
 
   .print-qr-card-body {
     display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     align-items: center;
-    gap: 2.8mm;
+    justify-content: flex-start;
+    gap: 3mm;
     min-block-size: 0;
-    padding: 1.2mm 3mm;
+    padding: 2.5mm 3mm 1.5mm;
+    text-align: center;
   }
 
   .print-qr-card-qr {
-    flex: 0 0 29mm;
-    inline-size: 29mm;
-    block-size: 29mm;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 37.1mm;
+    block-size: 37.1mm;
+    padding: 1.68mm;
+    border: 0.25mm solid #d1d5db;
+    background: #ffffff !important;
   }
 
   .print-qr-card-qr img {
     display: block;
-    inline-size: 29mm !important;
-    block-size: 29mm !important;
+    inline-size: 33.75mm !important;
+    block-size: 33.75mm !important;
   }
 
   .print-qr-card-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.7mm;
+    inline-size: 100%;
     min-inline-size: 0;
     overflow: hidden;
-    font-size: 7.2pt;
-    line-height: 1.42;
   }
 
   .print-qr-card-name {
-    margin-block-end: 1.1mm;
-    font-size: 10pt;
+    font-size: 7.8pt;
     font-weight: 700;
-    line-height: 1.18;
+    line-height: 1.22;
+    color: #111827;
     overflow-wrap: anywhere;
   }
 
-  .print-qr-card-token {
-    flex: 0 0 auto;
-    padding: 1.2mm 3mm;
-    border-block-start: 0.25mm solid #c9d4c4;
-    background: #f1f4ef !important;
-    font-family: 'DejaVu Sans Mono', Consolas, monospace;
-    font-size: 5.4pt;
-    line-height: 1.2;
+  .print-qr-card-sub {
+    font-size: 5.5pt;
+    font-weight: 500;
+    line-height: 1.25;
+    color: #374151;
     overflow-wrap: anywhere;
+  }
+
+  .print-qr-card-id {
+    font-size: 5pt;
+    line-height: 1.25;
+    color: #6b7280;
+    overflow-wrap: anywhere;
+  }
+
+  .print-qr-card-foot {
+    flex: 0 0 auto;
+    padding: 0 2.5mm 2.5mm;
+    font-size: 4.2pt;
+    line-height: 1.2;
+    color: #9ca3af;
+    text-align: center;
   }
 }
 

@@ -16,30 +16,36 @@ export async function renderReport(ctx: Ctx, tab: 'daily' | 'logs'): Promise<Rec
   const user = ctx.user!;
   const setting = await getSetting(ctx);
   const today = nowInTz(setting.timezone).date;
-  const isWali = user.role === 'wali_kelas';
+  const isStudentPicketOnly =
+    user.role !== 'admin' &&
+    user.role !== 'piket' &&
+    user.role !== 'kepala_madrasah' &&
+    user.isStudentPicketToday;
+  const isWaliOnly = user.role === 'wali_kelas' && !isStudentPicketOnly;
+  const studentOnlyView = isWaliOnly || isStudentPicketOnly;
   const homeroomClassIds = user.homeroomClassIds;
   const canViewLogs = user.role === 'admin' || user.role === 'kepala_madrasah';
   const effectiveTab = tab === 'logs' && !canViewLogs ? 'daily' : tab;
 
   const sp = ctx.url.searchParams;
   const selectedDate = sanitizeDate(sp.get('date'), today);
-  const target = !isWali && sp.get('target') === 'teacher' ? 'teacher' : 'student';
+  const target = !studentOnlyView && sp.get('target') === 'teacher' ? 'teacher' : 'student';
 
-  const classes = await loadClasses(ctx, { homeroomClassIds: isWali ? homeroomClassIds : undefined });
+  const classes = await loadClasses(ctx, { homeroomClassIds: isWaliOnly ? homeroomClassIds : undefined });
 
   const rawClassId = sp.get('class_id') ?? '';
   let selectedClassId = rawClassId !== '' ? rawClassId : classes[0]?.id ? String(classes[0].id) : 'all';
-  if (isWali && selectedClassId !== 'all' && !homeroomClassIds.includes(Number(selectedClassId))) {
+  if (isWaliOnly && selectedClassId !== 'all' && !homeroomClassIds.includes(Number(selectedClassId))) {
     selectedClassId = classes[0]?.id ? String(classes[0].id) : 'all';
   }
 
   const students = await selectAll<StudentRow>(() => {
     let q = ctx.db.from('students').select('*').order('name').order('id');
-    if (isWali) q = q.in('class_id', homeroomClassIds.length ? homeroomClassIds : [-1]);
+    if (isWaliOnly) q = q.in('class_id', homeroomClassIds.length ? homeroomClassIds : [-1]);
     return q as never;
   });
 
-  const teachers: TeacherRow[] = isWali ? [] : await loadTeachers(ctx);
+  const teachers: TeacherRow[] = studentOnlyView ? [] : await loadTeachers(ctx);
 
   let attendances: AttendanceRow[] = [];
   let selectedHoliday = null;
@@ -52,9 +58,11 @@ export async function renderReport(ctx: Ctx, tab: 'daily' | 'logs'): Promise<Rec
     const [attRows, holidayOnDate, anyScheduleRes, dayTeachRes, dayPicketRes] = await Promise.all([
       selectAll<AttendanceRow>(() => {
         let q = ctx.db.from('attendances').select('*').eq('date', selectedDate).order('id');
-        if (isWali) {
+        if (isWaliOnly) {
           const ids = students.map((s) => Number(s.id));
           q = q.eq('attendable_type', 'student').in('attendable_id', ids.length ? ids : [-1]);
+        } else if (isStudentPicketOnly) {
+          q = q.eq('attendable_type', 'student');
         }
         return q as never;
       }),

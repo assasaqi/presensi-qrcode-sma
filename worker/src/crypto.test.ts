@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { describe, expect, it } from 'vitest';
-import { hashSecret, verifySecret } from './crypto';
+import { generateShortQrToken, hashSecret, verifySecret } from './crypto';
 
 describe('hashSecret / verifySecret', () => {
   it('hash memakai format pbkdf2$iterasi$salt$hash dan bisa diverifikasi', async () => {
@@ -22,5 +22,16 @@ describe('hashSecret / verifySecret', () => {
     expect(await verifySecret('apa saja', 'plain-text')).toBe(false);
     expect(await verifySecret('apa saja', 'pbkdf2$abc$c2FsdA==$aGFzaA==')).toBe(false);
     expect(await verifySecret('apa saja', 'pbkdf2$99999999$c2FsdA==$aGFzaA==')).toBe(false);
+  });
+});
+
+describe('generateShortQrToken', () => {
+  it('menghasilkan token QR ringkas dengan prefix TCH/STD', () => {
+    const teacherToken = generateShortQrToken('TCH');
+    const studentToken = generateShortQrToken('STD');
+    expect(teacherToken).toMatch(/^TCH-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
+    expect(studentToken).toMatch(/^STD-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
+    expect(teacherToken.length).toBe(10);
+    expect(studentToken.length).toBe(10);
   });
 });

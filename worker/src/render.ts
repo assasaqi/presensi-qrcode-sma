@@ -60,6 +60,7 @@ export async function resolvePageForPath(
   const isGuru = user.role === 'guru';
   const isKepmad = user.role === 'kepala_madrasah';
   const isWaka = user.isWakaKurikulum;
+  const isStudentPicket = user.isStudentPicketToday;
 
   const deny = (): never => {
     throw new HttpError(403, 'Akses ditolak untuk peran Anda.');
@@ -83,11 +84,11 @@ export async function resolvePageForPath(
       return { component: 'GuruCardPage', props: await renderGuruCard(rctx), url };
     }
     case '/kiosk': {
-      if (!isAdmin && !isPiket) deny();
+      if (!isAdmin && !isPiket && !isStudentPicket) deny();
       return { component: 'KioskPage', props: await renderKiosk(rctx), url };
     }
     case '/reports/daily': {
-      if (!isAdmin && !isPiket && !isWali && !isKepmad) deny();
+      if (!isAdmin && !isPiket && !isWali && !isKepmad && !isStudentPicket) deny();
       return { component: 'ReportsPage', props: await renderReport(rctx, 'daily'), url };
     }
     case '/reports/logs': {

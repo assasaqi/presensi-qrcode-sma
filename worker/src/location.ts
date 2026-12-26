@@ -42,7 +42,10 @@ export function verifyActorLocation(
   rawLat: unknown,
   rawLng: unknown,
 ): LocationError | null {
-  if (!actor || actor.role !== 'piket' || !setting.picket_location_enabled) {
+  const isPiketActor =
+    Boolean(actor) &&
+    (actor!.role === 'piket' || (actor!.role !== 'admin' && actor!.isStudentPicketToday));
+  if (!isPiketActor || !setting.picket_location_enabled) {
     return null;
   }
 

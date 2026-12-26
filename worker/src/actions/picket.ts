@@ -17,6 +17,58 @@ export const PICKET_KEGIATAN_OPTIONS = [
   'Piket kegiatan madrasah',
 ] as const;
 
+const PICKET_OPTION_BY_LOWER = new Map<string, string>(
+  PICKET_KEGIATAN_OPTIONS.map((opt) => [opt.toLowerCase(), opt]),
+);
+
+export function parsePicketKegiatanList(value: unknown): string[] {
+  let rawItems: unknown[] = [];
+  if (Array.isArray(value)) {
+    rawItems = value;
+  } else if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        rawItems = Array.isArray(parsed) ? parsed : [trimmed];
+      } catch {
+        rawItems = trimmed.split(',');
+      }
+    } else {
+      rawItems = trimmed.split(',');
+    }
+  } else {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of rawItems) {
+    if (typeof entry !== 'string') continue;
+    const item = entry.trim();
+    if (!item) continue;
+    const canonical = PICKET_OPTION_BY_LOWER.get(item.toLowerCase()) ?? item;
+    const key = canonical.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(canonical);
+  }
+  return result;
+}
+
+export function normalizePicketKegiatan(value: unknown): { items: string[]; invalid: string[] } {
+  const parsed = parsePicketKegiatanList(value);
+  const items: string[] = [];
+  const invalid: string[] = [];
+  for (const entry of parsed) {
+    const match = PICKET_OPTION_BY_LOWER.get(entry.toLowerCase());
+    if (match) items.push(match);
+    else invalid.push(entry);
+  }
+  return { items, invalid };
+}
+
 interface PicketInput {
   teacherId: number;
   dayOfWeek: number;
@@ -25,12 +77,12 @@ interface PicketInput {
   kegiatan: string | null;
 }
 
-async function validatePicketInput(ctx: Ctx, data: Data, ignoreId: number | null): Promise<PicketInput> {
+async function validatePicketInput(ctx: Ctx, data: Data): Promise<PicketInput> {
   const teacherId = intOrNull(data.teacher_id);
   const dayOfWeek = intOrNull(data.day_of_week);
   const jamMasuk = text(data, 'jam_masuk');
   const jamPulang = text(data, 'jam_pulang');
-  const kegiatan = text(data, 'kegiatan');
+  const parsedKegiatan = normalizePicketKegiatan(data.kegiatan);
 
   const errors: Record<string, string> = {};
   if (teacherId === null) errors.teacher_id = 'Guru wajib dipilih.';
@@ -43,7 +95,7 @@ async function validatePicketInput(ctx: Ctx, data: Data, ignoreId: number | null
       errors.jam_pulang = 'Jam pulang tidak boleh lebih awal dari jam masuk.';
     }
   }
-  if (kegiatan !== '' && !PICKET_KEGIATAN_OPTIONS.includes(kegiatan as (typeof PICKET_KEGIATAN_OPTIONS)[number])) {
+  if (parsedKegiatan.invalid.length > 0) {
     errors.kegiatan = 'Kegiatan tidak valid.';
   }
   if (Object.keys(errors).length > 0) failure(errors);
@@ -56,25 +108,12 @@ async function validatePicketInput(ctx: Ctx, data: Data, ignoreId: number | null
   if (teacherErr) throw new Error(teacherErr.message);
   if (!teacher) failure({ teacher_id: 'Guru tidak ditemukan.' });
 
-  let dupQuery = ctx.db
-    .from('teacher_picket_schedules')
-    .select('id')
-    .eq('teacher_id', teacherId as number)
-    .eq('day_of_week', dayOfWeek as number);
-  if (ignoreId !== null) dupQuery = dupQuery.neq('id', ignoreId);
-  const { data: dupRows, error: dupErr } = await dupQuery.limit(1);
-  if (dupErr) throw new Error(dupErr.message);
-  if ((dupRows ?? []).length > 0) {
-    const dayLabel = DAY_LABELS[dayOfWeek as number] ?? '-';
-    failure({ teacher_id: `Guru ini sudah memiliki jadwal piket pada hari ${dayLabel}.` });
-  }
-
   return {
     teacherId: teacherId as number,
     dayOfWeek: dayOfWeek as number,
     jamMasuk: jamMasuk === '' ? null : jamMasuk,
     jamPulang: jamPulang === '' ? null : jamPulang,
-    kegiatan: kegiatan === '' ? null : kegiatan,
+    kegiatan: parsedKegiatan.items.length > 0 ? parsedKegiatan.items.join(', ') : null,
   };
 }
 
@@ -89,7 +128,7 @@ async function findPicket(ctx: Ctx, id: number): Promise<TeacherPicketScheduleRo
 export async function storePicketScheduleAction(ctx: Ctx): Promise<Response> {
   await requireUser(ctx, ['admin'], true);
   const { data } = await readBody(ctx);
-  const input = await validatePicketInput(ctx, data, null);
+  const input = await validatePicketInput(ctx, data);
   const nowIso = new Date().toISOString();
   const { error } = await ctx.db.from('teacher_picket_schedules').insert({
     teacher_id: input.teacherId,
@@ -100,7 +139,15 @@ export async function storePicketScheduleAction(ctx: Ctx): Promise<Response> {
     created_at: nowIso,
     updated_at: nowIso,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if ((error as { code?: string }).code === '23505') {
+      failure({
+        teacher_id:
+          'Constraint unik harian di database masih aktif. Jalankan ALTER TABLE DROP CONSTRAINT teacher_picket_unique_day, atau tambahkan tugas pada jadwal yang sudah ada lewat Edit.',
+      });
+    }
+    throw new Error(error.message);
+  }
   const { data: teacher } = await ctx.db.from('teachers').select('name').eq('id', input.teacherId).maybeSingle();
   const dayLabel = DAY_LABELS[input.dayOfWeek] ?? '-';
   return flashSuccess(ctx, `Jadwal piket ${(teacher as { name?: string } | null)?.name ?? 'Guru'} hari ${dayLabel} berhasil ditambahkan.`);
@@ -111,7 +158,7 @@ export async function updatePicketScheduleAction(ctx: Ctx, id: number): Promise<
   await requireUser(ctx, ['admin'], true);
   await findPicket(ctx, id);
   const { data } = await readBody(ctx);
-  const input = await validatePicketInput(ctx, data, id);
+  const input = await validatePicketInput(ctx, data);
   const { error } = await ctx.db
     .from('teacher_picket_schedules')
     .update({
@@ -123,7 +170,15 @@ export async function updatePicketScheduleAction(ctx: Ctx, id: number): Promise<
       updated_at: new Date().toISOString(),
     })
     .eq('id', id);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if ((error as { code?: string }).code === '23505') {
+      failure({
+        teacher_id:
+          'Constraint unik harian di database masih aktif. Jalankan ALTER TABLE DROP CONSTRAINT teacher_picket_unique_day terlebih dahulu.',
+      });
+    }
+    throw new Error(error.message);
+  }
   const { data: teacher } = await ctx.db.from('teachers').select('name').eq('id', input.teacherId).maybeSingle();
   const dayLabel = DAY_LABELS[input.dayOfWeek] ?? '-';
   return flashSuccess(ctx, `Jadwal piket ${(teacher as { name?: string } | null)?.name ?? 'Guru'} hari ${dayLabel} berhasil diperbarui.`);

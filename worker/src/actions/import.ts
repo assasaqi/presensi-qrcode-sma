@@ -1,4 +1,4 @@
-import { activeAcademicYearRow, requireUser, type Ctx } from '../context';
+import { activeAcademicYearRow, generateUniqueQrToken, requireUser, type Ctx } from '../context';
 import { selectAll } from '../db';
 import { readXlsxRows } from '../export/xlsx';
 import { failure, readBody } from '../validate';
@@ -107,6 +107,7 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
   let importedCount = 0;
   let skipped = 0;
   const failureReasons: string[] = [];
+  const generatedTokens = new Set<string>();
   const nowIso = new Date().toISOString();
 
   for (const entry of rawRows) {
@@ -134,12 +135,13 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
       }
       const position = String(cells[2] ?? '').trim() || 'Guru';
       const phone = String(cells[3] ?? '').trim() || null;
+      const qrToken = await generateUniqueQrToken(ctx, 'teachers', 'TCH', generatedTokens);
       const { error } = await ctx.db.from('teachers').insert({
         nip: col0 === '' ? null : col0,
         name: col1,
         position,
         phone,
-        qr_token: `TCH-${crypto.randomUUID()}`,
+        qr_token: qrToken,
         is_active: true,
         created_at: nowIso,
         updated_at: nowIso,
@@ -178,13 +180,14 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
         }
       }
       const parentPhone = String(cells[4] ?? '').trim() || null;
+      const qrToken = await generateUniqueQrToken(ctx, 'students', 'STD', generatedTokens);
       const { error } = await ctx.db.from('students').insert({
         nisn: col0 === '' ? null : col0,
         name: col1,
         gender: genderRaw,
         class_id: classId,
         parent_phone: parentPhone,
-        qr_token: `STD-${crypto.randomUUID()}`,
+        qr_token: qrToken,
         is_active: true,
         created_at: nowIso,
         updated_at: nowIso,

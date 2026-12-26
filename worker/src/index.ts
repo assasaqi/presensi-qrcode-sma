@@ -71,6 +71,7 @@ import {
   verifyCsrf,
   withCookies,
   type Ctx,
+  type RequireUserOptions,
 } from './context';
 import { getDb } from './db';
 import type { AppContext, HonoEnv } from './hono-env';
@@ -252,8 +253,12 @@ function idParam(c: AppContext, name: string, notFoundMessage = 'Data tidak dite
   return n;
 }
 
-async function guard(ctx: Ctx, roles?: Role[], allowWaka = false): Promise<void> {
-  await requireUser(ctx, roles, allowWaka);
+async function guard(
+  ctx: Ctx,
+  roles?: Role[],
+  allowWakaOrOpts: boolean | RequireUserOptions = false,
+): Promise<void> {
+  await requireUser(ctx, roles, allowWakaOrOpts);
 }
 
 async function handlePage(c: AppContext): Promise<Response> {
@@ -454,7 +459,7 @@ app.get('/attendance-rules', (c) => handlePage(c));
 
 app.post('/attendances/manual', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin', 'piket', 'wali_kelas']);
+  await guard(ctx, ['admin', 'piket', 'wali_kelas'], { allowStudentPicket: true });
   return storeManualAction(ctx);
 });
 
@@ -466,13 +471,13 @@ app.post('/attendances/generate-absent', async (c) => {
 
 app.put('/attendances/:id', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin', 'piket']);
+  await guard(ctx, ['admin', 'piket'], { allowStudentPicket: true });
   return updateCorrectionAction(ctx, idParam(c, 'id', 'Catatan kehadiran tidak ditemukan.'));
 });
 
 app.patch('/attendances/:id/notes', async (c) => {
   const ctx = c.get('ctx');
-  await guard(ctx, ['admin', 'piket']);
+  await guard(ctx, ['admin', 'piket'], { allowStudentPicket: true });
   return updateNotesAction(ctx, idParam(c, 'id', 'Catatan kehadiran tidak ditemukan.'));
 });
 

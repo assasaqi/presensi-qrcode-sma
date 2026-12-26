@@ -33,6 +33,18 @@ export function randomToken(length = 32): string {
   return toBase64Url(randomBytes(length));
 }
 
+const QR_TOKEN_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+/** Generate token QR ringkas & mudah dibaca, misal TCH-7K9M2P atau STD-4X8N3Q. */
+export function generateShortQrToken(prefix: 'TCH' | 'STD', randomLength = 6): string {
+  const bytes = randomBytes(randomLength);
+  let code = '';
+  for (let i = 0; i < randomLength; i += 1) {
+    code += QR_TOKEN_ALPHABET[bytes[i] % QR_TOKEN_ALPHABET.length];
+  }
+  return `${prefix}-${code}`;
+}
+
 export function utf8(value: string): Uint8Array {
   return encoder.encode(value);
 }

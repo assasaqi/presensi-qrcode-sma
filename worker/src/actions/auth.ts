@@ -7,7 +7,7 @@ import {
   homePathForRole,
   homeroomClassIds,
   jsonResponse,
-  loadTeacherTasks,
+  loadTeacherAccess,
   pageResponse,
   redirectResponse,
   type Ctx,
@@ -110,9 +110,9 @@ export async function loginAction(ctx: Ctx): Promise<Response> {
 
   const teacherId = user.teacher_id ? Number(user.teacher_id) : null;
   await createSession(ctx, Number(user.id));
-  const [homerooms, tasks] = await Promise.all([
+  const [homerooms, teacherAccess] = await Promise.all([
     user.role === 'wali_kelas' ? homeroomClassIds(ctx.db, teacherId) : Promise.resolve([]),
-    loadTeacherTasks(ctx.db, teacherId),
+    loadTeacherAccess(ctx.db, user.role, teacherId, setting?.timezone),
   ]);
 
   ctx.user = {
@@ -124,8 +124,9 @@ export async function loginAction(ctx: Ctx): Promise<Response> {
     kiosk_pin_hash: user.kiosk_pin_hash,
     is_active: Boolean(user.is_active),
     homeroomClassIds: homerooms,
-    additionalTasks: tasks,
-    isWakaKurikulum: hasWakaTask(tasks),
+    additionalTasks: teacherAccess.additionalTasks,
+    isWakaKurikulum: hasWakaTask(teacherAccess.additionalTasks),
+    isStudentPicketToday: teacherAccess.isStudentPicketToday,
   };
 
   const target = homePathForRole(user.role);
@@ -148,6 +149,7 @@ export async function loginAction(ctx: Ctx): Promise<Response> {
         homeroomClassIds: ctx.user.homeroomClassIds,
         additionalTasks: ctx.user.additionalTasks,
         isWakaKurikulum: ctx.user.isWakaKurikulum,
+        isStudentPicketToday: ctx.user.isStudentPicketToday,
       },
     });
   }

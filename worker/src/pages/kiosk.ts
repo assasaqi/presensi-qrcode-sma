@@ -16,12 +16,15 @@ interface LocalUser {
   id: number;
   role: string;
   homeroomClassIds: number[];
+  isStudentPicketToday?: boolean;
 }
 
-/** Absensi hari ini (diskop sesuai perwalian untuk wali kelas). */
+/** Absensi hari ini (diskop sesuai perwalian untuk wali kelas, atau siswa saja untuk guru piket siswa). */
 export async function getTodayAttendances(ctx: Ctx, today: string, user: LocalUser | null): Promise<AttendanceRow[]> {
+  const isStudentPicketOnly =
+    Boolean(user) && user!.role !== 'admin' && user!.role !== 'piket' && Boolean(user!.isStudentPicketToday);
   let allowedStudentIds: number[] | null = null;
-  if (user && user.role === 'wali_kelas') {
+  if (!isStudentPicketOnly && user && user.role === 'wali_kelas') {
     const classIds = user.homeroomClassIds;
     if (classIds.length === 0) return [];
     const { data } = await ctx.db.from('students').select('id').in('class_id', classIds).order('id');
@@ -35,7 +38,8 @@ export async function getTodayAttendances(ctx: Ctx, today: string, user: LocalUs
       .eq('date', today)
       .order('last_scanned_at', { ascending: false, nullsFirst: false })
       .order('id', { ascending: false });
-    if (allowedStudentIds) q = q.eq('attendable_type', 'student').in('attendable_id', allowedStudentIds);
+    if (isStudentPicketOnly) q = q.eq('attendable_type', 'student');
+    else if (allowedStudentIds) q = q.eq('attendable_type', 'student').in('attendable_id', allowedStudentIds);
     return q as never;
   });
 }
@@ -44,9 +48,10 @@ export async function renderKiosk(ctx: Ctx): Promise<Record<string, unknown>> {
   const user = ctx.user!;
   const setting = await getSetting(ctx);
   const today = nowInTz(setting.timezone).date;
+  const isStudentPicketOnly = user.role !== 'admin' && user.role !== 'piket' && user.isStudentPicketToday;
 
   const [teachers, classes, students, attendances, rulesRes, holidays] = await Promise.all([
-    loadTeachers(ctx),
+    isStudentPicketOnly ? Promise.resolve([]) : loadTeachers(ctx),
     loadClasses(ctx, { withTeacher: false }),
     selectAll<StudentRow>(() => ctx.db.from('students').select('*').order('name').order('id') as never),
     getTodayAttendances(ctx, today, user),

@@ -52,6 +52,7 @@ export interface User {
   homeroomClassIds?: number[];
   additionalTasks?: string[];
   isWakaKurikulum?: boolean;
+  isStudentPicketToday?: boolean;
 }
 
 export interface Classroom {

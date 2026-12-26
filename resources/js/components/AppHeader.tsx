@@ -58,6 +58,7 @@ function useNavModel() {
   const isKepalaMadrasah = currentUser.role === 'kepala_madrasah';
   const isManager = isAdmin || isPiket;
   const isWakaKurikulum = Boolean(currentUser.isWakaKurikulum) && !isAdmin;
+  const isStudentPicket = !isManager && Boolean(currentUser.isStudentPicketToday);
 
   const reportSubItems: SubNavItem[] =
     isManager || isKepalaMadrasah
@@ -124,7 +125,17 @@ function useNavModel() {
               isActive: (path) => path === '/reports/monthly',
             },
           ]
-        : [];
+        : isStudentPicket
+          ? [
+              {
+                id: 'reports-student-picket',
+                href: '/reports/daily?target=student',
+                label: 'Riwayat Siswa',
+                icon: <Student size={18} className="icon-green" aria-hidden="true" />,
+                isActive: (path) => path.startsWith('/reports'),
+              },
+            ]
+          : [];
 
   const scheduleSubItem: SubNavItem = {
     id: 'master-schedules',
@@ -221,17 +232,22 @@ function useNavModel() {
       matchPrefix: ['/kiosk'],
       label: 'Pemindai QR',
       icon: <QrCode size={18} className="icon-violet" aria-hidden="true" />,
-      visible: currentUser.role === 'admin' || currentUser.role === 'piket',
-      section: 'Menu Utama',
+      visible: isManager || isStudentPicket,
+      section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Menu Utama',
     },
     {
       id: 'reports',
-      href: '/reports/daily',
+      href: isStudentPicket && !isManager && !isKepalaMadrasah ? '/reports/daily?target=student' : '/reports/daily',
       matchPrefix: ['/reports'],
       label: currentUser.role === 'wali_kelas' ? 'Riwayat & RDM' : 'Riwayat',
       icon: <FileText size={18} className="icon-green" aria-hidden="true" />,
-      visible: isManager || isKepalaMadrasah || currentUser.role === 'wali_kelas',
-      section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Manajemen',
+      visible: isManager || isKepalaMadrasah || currentUser.role === 'wali_kelas' || isStudentPicket,
+      section:
+        currentUser.role === 'wali_kelas'
+          ? 'Perwalian'
+          : isManager || isKepalaMadrasah || isWakaKurikulum
+            ? 'Manajemen'
+            : 'Menu Utama',
       children: reportSubItems,
     },
     {
@@ -485,7 +501,10 @@ export function AppMobileNav() {
       href: '/kiosk',
       label: 'Pemindai QR',
       icon: <QrCode size={22} className="icon-violet" aria-hidden="true" />,
-      visible: currentUser.role === 'admin' || currentUser.role === 'piket',
+      visible:
+        currentUser.role === 'admin' ||
+        currentUser.role === 'piket' ||
+        Boolean(currentUser.isStudentPicketToday),
       isActive: () => currentPath.startsWith('/kiosk'),
     },
   ].filter((item) => item.visible);

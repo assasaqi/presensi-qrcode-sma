@@ -260,11 +260,12 @@ create table if not exists public.teacher_picket_schedules (
   day_of_week smallint not null check (day_of_week between 1 and 7),
   jam_masuk varchar(5),
   jam_pulang varchar(5),
-  kegiatan varchar(255),
+  kegiatan text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint teacher_picket_unique_day unique (teacher_id, day_of_week)
+  updated_at timestamptz not null default now()
 );
+alter table public.teacher_picket_schedules drop constraint if exists teacher_picket_unique_day;
+alter table public.teacher_picket_schedules alter column kegiatan type text;
 create index if not exists idx_teacher_picket_day on public.teacher_picket_schedules (day_of_week, teacher_id);
 
 -- ---------------------------------------------------------------------

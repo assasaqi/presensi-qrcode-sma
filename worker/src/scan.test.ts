@@ -172,6 +172,7 @@ const ADMIN: AuthUser = {
   homeroomClassIds: [],
   additionalTasks: [],
   isWakaKurikulum: false,
+  isStudentPicketToday: false,
 };
 
 const DEFAULT_RULES: Row[] = [
@@ -443,6 +444,24 @@ describe('processScan — check-in', () => {
     const res = await processScan(ctx, 'T-1', ADMIN);
     expect(res.httpStatus).toBe(200);
     expect(res.body.code).toBe('CHECK_IN_SUCCESS');
+  });
+
+  it('guru dengan piket kehadiran siswa boleh scan siswa tetapi ditolak saat scan guru', async () => {
+    const guruPiketSiswa: AuthUser = {
+      ...ADMIN,
+      id: 12,
+      role: 'guru',
+      teacher_id: 1,
+      isStudentPicketToday: true,
+    };
+    const { ctx } = setup();
+    const studentScan = await processScan(ctx, 'S-1', guruPiketSiswa);
+    expect(studentScan.httpStatus).toBe(200);
+    expect(studentScan.body.code).toBe('CHECK_IN_SUCCESS');
+
+    const teacherScan = await processScan(ctx, 'T-1', guruPiketSiswa);
+    expect(teacherScan.httpStatus).toBe(403);
+    expect(teacherScan.body.code).toBe('STUDENT_ONLY_PICKET');
   });
 });
 
