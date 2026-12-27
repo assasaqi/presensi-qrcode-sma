@@ -3,7 +3,7 @@ import { chunk, selectAll } from '../db';
 import {
   buildDailyExportDataset,
   buildMonthlyMatrix,
-  buildMonthlyMatrixTable,
+  buildMonthlyMatrixBatch,
   holidaysInRange,
   principalTitle,
   teacherMonthlyDataset,
@@ -175,6 +175,7 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
 
   const periodLabel = `Bulan: ${formatMonthId(month)}`;
   const allTeachersDailyPdf = target === 'teacher' && format === 'pdf' && entityId <= 0 && !matrixMode;
+  const allTeachersMatrix = target === 'teacher' && matrixMode && entityId <= 0;
 
   // Rekap harian bulanan semua guru aktif: satu halaman per guru.
   if (allTeachersDailyPdf) {
@@ -188,7 +189,7 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
               title: 'Riwayat Kehadiran Harian Guru',
               periodLabel,
               targetLabel: 'Semua Guru',
-              headers: ['No', 'Tanggal', 'Masuk', 'Pulang', 'Status', 'Catatan'],
+              headers: ['No', 'Tanggal', 'Masuk', 'Pulang', 'Status', 'Keterangan'],
               rows: [],
               summaryRow: null,
               summaryNote: null,
@@ -213,18 +214,27 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
   const { start, end } = monthRange(month);
   const holidayDates = await holidaysInRange(ctx, start, end);
 
-  // Matriks multi-baris untuk siswa (per kelas / semua kelas) atau semua guru.
+  // Matriks multi-baris untuk siswa (per kelas / semua kelas) atau semua guru aktif.
   if (entityId <= 0) {
     const entities: Array<{ id: number; name: string; nisn?: string | null }> = [];
     let targetLabel = 'Semua Guru';
     let homeroomSignatory: ExportData['homeroomSignatory'] = null;
 
     if (target === 'teacher') {
+      const q = (sp.get('q') ?? '').trim().toLowerCase();
       const teacherRows = await selectAll<TeacherRow>(() =>
         ctx.db.from('teachers').select('*').eq('is_active', true).order('name').order('id') as never,
       );
-      for (const t of teacherRows) {
+      const matchedTeachers = allTeachersMatrix && q
+        ? teacherRows.filter(
+            (t) => t.name.toLowerCase().includes(q) || (t.nip ?? '').toLowerCase().includes(q),
+          )
+        : teacherRows;
+      for (const t of matchedTeachers) {
         entities.push({ id: Number(t.id), name: t.name });
+      }
+      if (allTeachersMatrix && q) {
+        targetLabel = `Guru (${entities.length} sesuai filter)`;
       }
     } else {
       const rawClass = sp.get('class_id');
@@ -295,7 +305,7 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
       }
     }
 
-    const table = buildMonthlyMatrixTable({
+    const table = buildMonthlyMatrixBatch({
       setting,
       target,
       entities,

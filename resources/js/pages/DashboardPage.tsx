@@ -306,12 +306,14 @@ export default function DashboardPage() {
                       <tr key={rec.id}>
                         <td className="num">{idx + 1}</td>
                         <td className="col-name-wide">
-                          <div style={{ fontWeight: 600 }}>
+                          <div className="cell-two-lines" style={{ fontWeight: 600 }}>
                             {teacher?.name ?? `#${rec.attendableId}`}
                           </div>
-                          {rec.notes && <div className="cell-sub">{rec.notes}</div>}
+                          {rec.notes && <div className="cell-sub cell-two-lines">{rec.notes}</div>}
                         </td>
-                        <td className="cell-wrap">{teacher?.position || '-'}</td>
+                        <td className="cell-wrap">
+                          <span className="cell-two-lines">{teacher?.position || '-'}</span>
+                        </td>
                         <td className="num">{rec.checkIn ?? '-'}</td>
                         <td className="num">{rec.checkOut ?? '-'}</td>
                         <td>
@@ -328,12 +330,14 @@ export default function DashboardPage() {
                       <tr key={rec.id}>
                         <td className="num">{idx + 1}</td>
                         <td className="col-name-wide">
-                          <div style={{ fontWeight: 600 }}>
+                          <div className="cell-two-lines" style={{ fontWeight: 600 }}>
                             {student?.name ?? `#${rec.attendableId}`}
                           </div>
-                          {rec.notes && <div className="cell-sub">{rec.notes}</div>}
+                          {rec.notes && <div className="cell-sub cell-two-lines">{rec.notes}</div>}
                         </td>
-                        <td className="cell-wrap">{className}</td>
+                        <td className="cell-wrap">
+                          <span className="cell-two-lines">{className}</span>
+                        </td>
                         <td className="num">{rec.checkIn ?? '-'}</td>
                         <td className="num">{rec.checkOut ?? '-'}</td>
                         <td>

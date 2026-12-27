@@ -76,7 +76,7 @@ const LOG_FIELD_LABELS: Record<string, string> = {
   check_in: 'Jam Masuk',
   checkOut: 'Jam Pulang',
   check_out: 'Jam Pulang',
-  notes: 'Catatan',
+  notes: 'Keterangan',
   date: 'Tanggal',
 };
 
@@ -434,7 +434,7 @@ export default function ReportsPage() {
 
     const trimmed = formNotes.trim();
     if (requiresNote(formStatus) && trimmed === '') {
-      setFormError('Catatan wajib diisi untuk status Sakit, Izin, atau Dinas Luar.');
+      setFormError('Keterangan wajib diisi untuk status Sakit, Izin, atau Dinas Luar.');
       return;
     }
 
@@ -698,7 +698,7 @@ export default function ReportsPage() {
                     <th scope="col">Masuk</th>
                     <th scope="col">Pulang</th>
                     <th scope="col">Status</th>
-                    <th scope="col">Catatan</th>
+                    <th scope="col">Keterangan</th>
                     {canManageAttendance && (
                       <th scope="col" className="no-print" style={{ textAlign: 'right' }}>
                         Aksi
@@ -725,14 +725,18 @@ export default function ReportsPage() {
                       return (
                         <tr key={entity.id}>
                           <td className="num">{idx + 1}</td>
-                          <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>{entity.name}</td>
+                          <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>
+                            <span className="cell-two-lines">{entity.name}</span>
+                          </td>
                           {!isTeacher && <td className="num">{(entity as Student).nisn || '-'}</td>}
                           {!isTeacher && (
                             <td className="num" style={{ textAlign: 'center' }}>
                               {(entity as Student).gender || '-'}
                             </td>
                           )}
-                          <td className="cell-wrap">{groupLabel}</td>
+                          <td className="cell-wrap">
+                            <span className="cell-two-lines">{groupLabel}</span>
+                          </td>
                           <td className="num">{rec?.checkIn ?? '-'}</td>
                           <td className="num">{rec?.checkOut ?? '-'}</td>
                           <td>
@@ -751,7 +755,7 @@ export default function ReportsPage() {
                               '-'
                             ) : (
                               <span
-                                className={`report-note-text${
+                                className={`cell-two-lines report-note-text${
                                   !rec.notes && requiresNote(rec.status) ? ' report-note-missing' : ''
                                 }`}
                               >
@@ -770,7 +774,7 @@ export default function ReportsPage() {
                                     ? {
                                         key: 'edit',
                                         label: 'Edit Kehadiran',
-                                        title: 'Edit status & catatan kehadiran',
+                                        title: 'Edit status & keterangan kehadiran',
                                         iconOnly: true,
                                         disabled: isActionDisabled,
                                         icon: <PencilSimple size={14} aria-hidden="true" />,
@@ -1065,7 +1069,7 @@ export default function ReportsPage() {
           )}
           <div className="field">
             <label htmlFor="attendance-notes">
-              Catatan{' '}
+              Keterangan{' '}
               {requiresNote(formStatus) && (
                 <span aria-hidden="true" style={{ color: 'var(--err-fg)' }}>
                   *
@@ -1085,13 +1089,13 @@ export default function ReportsPage() {
               placeholder={
                 requiresNote(formStatus)
                   ? 'Wajib diisi, misalnya surat izin orang tua atau tugas dinas SMA'
-                  : 'Catatan tambahan (opsional)'
+                  : 'Keterangan tambahan (opsional)'
               }
               disabled={savingAttendance}
             />
             {requiresNote(formStatus) && !formError && (
               <span className="cell-sub">
-                Catatan wajib diisi untuk status Sakit, Izin, atau Dinas Luar.
+                Keterangan wajib diisi untuk status Sakit, Izin, atau Dinas Luar.
               </span>
             )}
             {formError && (

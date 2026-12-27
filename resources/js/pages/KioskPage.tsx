@@ -663,10 +663,10 @@ export default function KioskPage() {
                         <tr key={rec.id}>
                           <td className="num">{idx + 1}</td>
                           <td className="col-name-wide">
-                            <div style={{ fontWeight: 600 }}>
+                            <div className="cell-two-lines" style={{ fontWeight: 600 }}>
                               {teacher?.name ?? student?.name ?? `#${rec.attendableId}`}
                             </div>
-                            {className && <div className="cell-sub">{className}</div>}
+                            {className && <div className="cell-sub cell-two-lines">{className}</div>}
                           </td>
                           <td>{isTeacher ? 'Guru' : 'Siswa'}</td>
                           <td className="num">{rec.checkIn ?? '-'}</td>

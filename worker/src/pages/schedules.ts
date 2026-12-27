@@ -1,9 +1,9 @@
 import { normalizeClass, parseJamSlots } from '../actions/schedules';
 import { activeAcademicYearRow, type Ctx } from '../context';
 import { selectAll } from '../db';
-import { teacherPositionLabel } from '../serialize';
+import { serializeRule, teacherPositionLabel } from '../serialize';
 import { DAY_LABELS } from '../time';
-import type { TeacherRow, TeachingScheduleRow } from '../types';
+import type { AttendanceRuleRow, TeacherRow, TeachingScheduleRow } from '../types';
 import { baseProps } from './shared';
 
 interface ScheduleWithTeacher extends TeachingScheduleRow {
@@ -66,9 +66,13 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
     }
   }
 
-  const base = await baseProps(ctx);
+  const [base, rulesRes] = await Promise.all([
+    baseProps(ctx),
+    ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
+  ]);
   return {
     ...base,
+    attendanceRules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
     schedules: schedules.map(serializeScheduleWithTeacher),
     teachers: teachers.map((t) => ({
       id: Number(t.id),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttendanceRow, SchoolSettingRow } from '../types';
-import { buildMonthlyMatrix, buildMonthlyMatrixTable } from './datasets';
+import { buildMonthlyMatrix, buildMonthlyMatrixBatch, buildMonthlyMatrixTable } from './datasets';
 import { drawAttendanceReportPdf } from './pdf';
 
 const setting: SchoolSettingRow = {
@@ -113,6 +113,57 @@ describe('monthly matrix PDF dataset & rendering', () => {
       matrix: true,
       legend: matrix.legend,
       offDayCols: matrix.offDayCols,
+    });
+
+    const header = new TextDecoder().decode(pdfBytes.slice(0, 8));
+    expect(header).toMatch(/^%PDF-/);
+    expect(pdfBytes.byteLength).toBeGreaterThan(1000);
+  });
+
+  it('membangun matriks batch semua guru aktif via buildMonthlyMatrixBatch dan merender PDF valid', () => {
+    const recordsByEntity = new Map<number, Map<string, AttendanceRow>>([
+      [1, new Map([['2026-12-01', makeAttendance('teacher', 1, '2026-12-01', 'hadir')]])],
+      [2, new Map([['2026-12-01', makeAttendance('teacher', 2, '2026-12-01', 'dinas')]])],
+    ]);
+
+    const table = buildMonthlyMatrixBatch({
+      setting,
+      target: 'teacher',
+      entities: [
+        { id: 1, name: 'Drs. Budi Santoso, M.Pd.' },
+        { id: 2, name: 'Dra. Siti Aminah, S.Pd.' },
+      ],
+      month: '2026-12',
+      recordsByEntity,
+      holidayDates: new Set(),
+    });
+
+    expect(table.headers.slice(0, 2)).toEqual(['No', 'Nama']);
+    expect(table.headers.slice(-7)).toEqual(['H', 'T', 'S', 'I', 'D', 'A', '%']);
+    expect(table.rows).toHaveLength(2);
+    expect(table.rows[0].slice(0, 3)).toEqual([1, 'Drs. Budi Santoso, M.Pd.', 'H']);
+    expect(table.rows[1].slice(0, 3)).toEqual([2, 'Dra. Siti Aminah, S.Pd.', 'D']);
+    expect(table.summaryRow.slice(-7)).toEqual([1, 0, 0, 0, 1, 0, '100%']);
+
+    const pdfBytes = drawAttendanceReportPdf({
+      setting,
+      format: 'pdf',
+      baseFilename: 'matriks-semua-guru',
+      printedAt: '27/12/2026 09:00',
+      signedDate: '27 Desember 2026',
+      principalTitle: 'Kepala Sekolah',
+      title: 'Matriks Kehadiran Bulanan',
+      periodLabel: 'Bulan: Desember 2026',
+      targetLabel: 'Semua Guru',
+      headers: table.headers,
+      rows: table.rows,
+      summaryRow: table.summaryRow,
+      summaryNote: null,
+      centerCols: [],
+      rightCols: [table.headers.length - 1],
+      matrix: true,
+      legend: table.legend,
+      offDayCols: table.offDayCols,
     });
 
     const header = new TextDecoder().decode(pdfBytes.slice(0, 8));

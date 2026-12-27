@@ -16,9 +16,17 @@ import {
   formatDisplayDate,
   formatDisplayMonth,
 } from '../services/date';
+import {
+  buildOperationalSummary,
+  buildTeachingSlotRanges,
+  DAY_LABELS as SCHEDULE_DAY_LABELS,
+  DEFAULT_SLOT_COUNT as SCHEDULE_SLOT_COUNT,
+  getOperationalDays,
+} from '../services/operationalSlots';
 import { teacherToneStyle } from '../services/scheduleColor';
 import {
   AttendanceRecord,
+  AttendanceRule,
   AttendanceStatus,
   SharedPageProps,
   Teacher,
@@ -40,34 +48,13 @@ interface GuruPageProps extends SharedPageProps {
   today: string;
   teacher: Teacher;
   teachingSchedules: TeacherScheduleRow[];
+  attendanceRules?: AttendanceRule[];
   filters: {
     month: string;
   };
   todayAttendance: AttendanceRecord | null;
   monthAttendances: AttendanceRecord[];
 }
-
-const SCHEDULE_DAYS = [1, 2, 3, 4, 5, 6] as const;
-const SCHEDULE_DAY_LABELS: Record<number, string> = {
-  1: 'Senin',
-  2: 'Selasa',
-  3: 'Rabu',
-  4: 'Kamis',
-  5: 'Jumat',
-  6: 'Sabtu',
-  7: 'Minggu',
-};
-const SCHEDULE_SLOT_COUNT = 8;
-const SCHEDULE_SLOT_RANGES = [
-  '07.00–07.45',
-  '07.45–08.30',
-  '08.30–09.15',
-  '09.15–10.00',
-  '10.00–10.45',
-  '10.45–11.30',
-  '11.30–12.15',
-  '12.15–13.00',
-];
 
 function parseScheduleSlots(raw: string): number[] {
   const slots = new Set<number>();
@@ -102,10 +89,28 @@ export default function GuruPage() {
     today,
     teacher,
     teachingSchedules,
+    attendanceRules,
     filters,
     todayAttendance,
     monthAttendances,
   } = props;
+
+  const scheduleDays = useMemo(
+    () =>
+      getOperationalDays(
+        schoolSetting?.operationalDays,
+        (teachingSchedules ?? []).map((row) => row.dayOfWeek),
+      ),
+    [schoolSetting?.operationalDays, teachingSchedules],
+  );
+  const scheduleSlotRanges = useMemo(
+    () => buildTeachingSlotRanges(attendanceRules, scheduleDays, SCHEDULE_SLOT_COUNT),
+    [attendanceRules, scheduleDays],
+  );
+  const operationalSummary = useMemo(
+    () => buildOperationalSummary(schoolSetting?.operationalDays, attendanceRules),
+    [schoolSetting?.operationalDays, attendanceRules],
+  );
 
   const [tab, setTab] = useState<GuruTab>(activeReportTab || 'daily');
   const [selectedMonth, setSelectedMonth] = useState(filters?.month ?? today.slice(0, 7));
@@ -351,7 +356,7 @@ export default function GuruPage() {
                     <th scope="col" style={{ inlineSize: '6rem' }}>Masuk</th>
                     <th scope="col" style={{ inlineSize: '6rem' }}>Pulang</th>
                     <th scope="col" style={{ inlineSize: '8rem' }}>Status</th>
-                    <th scope="col" style={{ minInlineSize: '12rem' }}>Catatan</th>
+                    <th scope="col" style={{ minInlineSize: '12rem' }}>Keterangan</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -371,7 +376,9 @@ export default function GuruPage() {
                         <td>
                           <StatusTag status={rec.status} />
                         </td>
-                        <td className="cell-sub">{rec.notes || '-'}</td>
+                        <td className="cell-sub">
+                          <span className="cell-two-lines">{rec.notes || '-'}</span>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -393,7 +400,7 @@ export default function GuruPage() {
             <div className="panel-table-head no-print">
               <div>
                 <h2 className="panel-table-title">Jadwal Mingguan</h2>
-                <div className="cell-sub">{teacherIdentity}</div>
+                <div className="cell-sub">{teacherIdentity} · {operationalSummary.summaryText}</div>
               </div>
             </div>
 
@@ -409,7 +416,7 @@ export default function GuruPage() {
                     <th scope="col" className="schedule-slot-head">
                       Jam Ke-
                     </th>
-                    {SCHEDULE_DAYS.map((day) => (
+                    {scheduleDays.map((day) => (
                       <th key={day} scope="col" className="schedule-day-head">
                         <span className="schedule-day-name">{SCHEDULE_DAY_LABELS[day]}</span>
                       </th>
@@ -423,9 +430,9 @@ export default function GuruPage() {
                       <tr key={slot}>
                         <th scope="row" className="schedule-slot-head">
                           <span className="schedule-slot-name">Jam ke-{slot}</span>
-                          <span className="schedule-slot-range">{SCHEDULE_SLOT_RANGES[idx]}</span>
+                          <span className="schedule-slot-range">{scheduleSlotRanges[idx]}</span>
                         </th>
-                        {SCHEDULE_DAYS.map((day) => {
+                        {scheduleDays.map((day) => {
                           const slotItems = scheduleRows.filter(
                             (row) =>
                               row.dayOfWeek === day &&

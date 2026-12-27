@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.3.0',
+  version: '2.4.0',
   releasedAt: '27 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Kartu QR berukuran statis standar KTP (53,98 × 85,60 mm) pada layar, pratinjau cetak, JPG, dan PDF',
-    'Fitur cetak PDF Kalender Pendidikan 12 bulan serta daftar Agenda & Hari Libur di halaman Kalender',
-    'Tombol aksi sejajar judul halaman, kolom Nama lebih lebar di semua tabel, dan menu sidebar lebih rapi',
+    'Rekap bulanan mendukung matriks PDF seluruh guru aktif tanpa perlu memilih baris dan pratinjau PDF langsung aktif',
+    'Pembaruan label kolom, form, log perubahan, dan ekspor dari Catatan menjadi Keterangan serta teks tabel maksimal 2 baris',
+    'Integrasi jadwal mengajar dengan hari operasional & aturan presensi, tab pill berbingkai, serta status teks polos tanpa background',
   ],
 } as const;
 

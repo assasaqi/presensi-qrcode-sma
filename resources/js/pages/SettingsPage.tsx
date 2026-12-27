@@ -807,8 +807,10 @@ export default function SettingsPage() {
                       <tr key={u.id}>
                         <td className="num">{idx + 1}</td>
                         <td className="col-name-wide" style={{ fontWeight: 600 }}>
-                          {u.name}
-                          {isSelf && <span className="cell-sub"> (Anda)</span>}
+                          <span className="cell-two-lines">
+                            {u.name}
+                            {isSelf && <span className="cell-sub"> (Anda)</span>}
+                          </span>
                         </td>
                         <td className="mono" style={{ fontSize: '0.8rem' }}>{u.username}</td>
                         <td>

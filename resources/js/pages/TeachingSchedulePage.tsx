@@ -9,9 +9,16 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
+import {
+  buildOperationalSummary,
+  buildTeachingSlotRanges,
+  DAY_LABELS,
+  DEFAULT_SLOT_COUNT,
+  getOperationalDays,
+} from '../services/operationalSlots';
 import { teacherToneStyle } from '../services/scheduleColor';
 import { MAPEL_GROUPS, MAPEL_SET } from '../services/teacherMapel';
-import { SharedPageProps } from '../types/attendance';
+import { AttendanceRule, SharedPageProps } from '../types/attendance';
 
 interface ScheduleRow {
   id: number;
@@ -37,6 +44,7 @@ interface TeachingScheduleProps extends SharedPageProps {
   schedules: ScheduleRow[];
   teachers: TeacherOption[];
   classes: string[];
+  attendanceRules?: AttendanceRule[];
 }
 
 interface ScheduleFormData {
@@ -61,30 +69,7 @@ interface ConflictInfo {
   message: string;
 }
 
-const DAY_ORDER = [1, 2, 3, 4, 5, 6] as const;
-
-const DAY_LABELS: Record<number, string> = {
-  1: 'Senin',
-  2: 'Selasa',
-  3: 'Rabu',
-  4: 'Kamis',
-  5: 'Jumat',
-  6: 'Sabtu',
-  7: 'Minggu',
-};
-
-const SLOT_COUNT = 8;
-const SLOT_RANGES = [
-  '07.00–07.45',
-  '07.45–08.30',
-  '08.30–09.15',
-  '09.15–10.00',
-  '10.00–10.45',
-  '10.45–11.30',
-  '11.30–12.15',
-  '12.15–13.00',
-];
-
+const SLOT_COUNT = DEFAULT_SLOT_COUNT;
 const JAM_KE_OPTIONS = Array.from({ length: SLOT_COUNT }, (_, idx) => `Jam ke-${idx + 1}`);
 const JAM_KE_SET = new Set(JAM_KE_OPTIONS);
 
@@ -116,7 +101,24 @@ function buildClassOptions(classes: string[], schedules: ScheduleRow[]): string[
 export default function TeachingSchedulePage() {
   const { props } = usePage<TeachingScheduleProps>();
   const { mutate } = useAppNavigation();
-  const { schedules, teachers, classes, schoolSetting, activeAcademicYear } = props;
+  const { schedules, teachers, classes, schoolSetting, activeAcademicYear, attendanceRules } = props;
+
+  const operationalDayOrder = useMemo(
+    () => getOperationalDays(schoolSetting?.operationalDays),
+    [schoolSetting?.operationalDays],
+  );
+  const gridDayOrder = useMemo(
+    () => getOperationalDays(schoolSetting?.operationalDays, schedules.map((row) => row.dayOfWeek)),
+    [schoolSetting?.operationalDays, schedules],
+  );
+  const slotRanges = useMemo(
+    () => buildTeachingSlotRanges(attendanceRules, operationalDayOrder, SLOT_COUNT),
+    [attendanceRules, operationalDayOrder],
+  );
+  const operationalSummary = useMemo(
+    () => buildOperationalSummary(schoolSetting?.operationalDays, attendanceRules),
+    [schoolSetting?.operationalDays, attendanceRules],
+  );
 
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState<string>(
@@ -134,7 +136,7 @@ export default function TeachingSchedulePage() {
 
   const form = useForm<ScheduleFormData>({
     teacher_id: defaultTeacherId,
-    day_of_week: '1',
+    day_of_week: String(operationalDayOrder[0] ?? 1),
     mapel: '',
     kelas: '',
     jam_ke: [],
@@ -280,7 +282,7 @@ export default function TeachingSchedulePage() {
     [form.data.jam_ke],
   );
 
-  const openCreate = (day: number = DAY_ORDER[0], slot?: number) => {
+  const openCreate = (day: number = operationalDayOrder[0] ?? 1, slot?: number) => {
     setEditingSchedule(null);
     form.clearErrors();
     form.setData({
@@ -366,7 +368,12 @@ export default function TeachingSchedulePage() {
         />
 
         <div className="page-header no-print">
-          <h1 className="page-title">Jadwal Mengajar</h1>
+          <div>
+            <h1 className="page-title">Jadwal Mengajar</h1>
+            <div className="cell-sub" style={{ marginTop: '0.2rem' }}>
+              Operasional: {operationalSummary.summaryText}
+            </div>
+          </div>
           <div className="page-actions panel-table-actions">
             <Link href="/teaching-schedules/recap" className="btn btn-tonal btn-sm">
               <ChartBar size={16} className="icon-pink" aria-hidden="true" />
@@ -428,7 +435,7 @@ export default function TeachingSchedulePage() {
                     <th scope="col" className="schedule-slot-head">
                       Jam Ke-
                     </th>
-                    {DAY_ORDER.map((day) => (
+                    {gridDayOrder.map((day) => (
                       <th key={day} scope="col" className="schedule-day-head">
                         <span className="schedule-day-name">{DAY_LABELS[day]}</span>
                       </th>
@@ -442,9 +449,9 @@ export default function TeachingSchedulePage() {
                       <tr key={slot}>
                         <th scope="row" className="schedule-slot-head">
                           <span className="schedule-slot-name">Jam ke-{slot}</span>
-                          <span className="schedule-slot-range">{SLOT_RANGES[idx]}</span>
+                          <span className="schedule-slot-range">{slotRanges[idx]}</span>
                         </th>
-                        {DAY_ORDER.map((day) => {
+                        {gridDayOrder.map((day) => {
                           const slotItems = weeklySchedules.filter(
                             (row) => row.dayOfWeek === day && parseSlots(row.jamKe).includes(slot),
                           );
@@ -550,7 +557,7 @@ export default function TeachingSchedulePage() {
                   onChange={(e) => updateField('day_of_week', e.target.value)}
                   required
                 >
-                  {DAY_ORDER.map((day) => (
+                  {operationalDayOrder.map((day) => (
                     <option key={day} value={String(day)}>
                       {DAY_LABELS[day]}
                     </option>

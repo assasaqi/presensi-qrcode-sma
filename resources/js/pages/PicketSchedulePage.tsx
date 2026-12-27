@@ -314,7 +314,7 @@ export default function PicketSchedulePage() {
                       <td className="num picket-time-cell">{row.jamPulang || '-'}</td>
                       <td className="col-nama-guru col-name-wide">
                         <div className="picket-teacher-cell">
-                          <span className="col-equal-text" style={{ fontWeight: 600 }}>
+                          <span className="col-equal-text cell-two-lines" style={{ fontWeight: 600 }}>
                             {row.teacherName}
                           </span>
                           {row.teacherActive === false && (
@@ -328,14 +328,11 @@ export default function PicketSchedulePage() {
                         {(() => {
                           const tasks = parseKegiatanList(row.kegiatan);
                           if (tasks.length === 0) return '-';
+                          const label = tasks.join(', ');
                           return (
-                            <div className="picket-kegiatan-tags">
-                              {tasks.map((task) => (
-                                <span key={task} className="status-tag" data-tone="info">
-                                  {task}
-                                </span>
-                              ))}
-                            </div>
+                            <span className="cell-two-lines" title={label}>
+                              {label}
+                            </span>
                           );
                         })()}
                       </td>

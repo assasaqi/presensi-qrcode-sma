@@ -691,12 +691,14 @@ export default function MasterDataPage() {
                     pagedStudents.map((s, idx) => (
                       <tr key={s.id}>
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
-                        <td className="col-name-wide" style={{ fontWeight: 600 }}>{s.name}</td>
+                        <td className="col-name-wide" style={{ fontWeight: 600 }}>
+                          <span className="cell-two-lines">{s.name}</span>
+                        </td>
                         <td className="num">{s.nisn || '-'}</td>
                         <td className="col-num-center">{s.gender}</td>
                         <td>{classMap.get(s.classId)?.name ?? '-'}</td>
                         <td>
-                          <span className="status-tag" data-tone={s.isActive ? 'ok' : 'err'}>
+                          <span className="status-text" data-tone={s.isActive ? 'ok' : 'err'}>
                             {s.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
@@ -834,18 +836,22 @@ export default function MasterDataPage() {
                       return (
                       <tr key={t.id}>
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
-                        <td className="col-name-wide" style={{ fontWeight: 600 }}>{t.name}</td>
+                        <td className="col-name-wide" style={{ fontWeight: 600 }}>
+                          <span className="cell-two-lines">{t.name}</span>
+                        </td>
                         <td className="num">{t.nip || t.nuptk || '-'}</td>
-                        <td>{t.position}</td>
+                        <td>
+                          <span className="cell-two-lines">{t.position}</span>
+                        </td>
                         <td>
                           {(t.additionalTasks ?? []).length > 0 ? (
-                            <span>{(t.additionalTasks ?? []).join(', ')}</span>
+                            <span className="cell-two-lines">{(t.additionalTasks ?? []).join(', ')}</span>
                           ) : (
                             <span className="cell-sub">-</span>
                           )}
                         </td>
                         <td>
-                          <span className="status-tag" data-tone={t.isActive ? 'ok' : 'err'}>
+                          <span className="status-text" data-tone={t.isActive ? 'ok' : 'err'}>
                             {t.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
@@ -1022,7 +1028,9 @@ export default function MasterDataPage() {
                             <td style={{ fontWeight: 700 }}>{c.name}</td>
                             <td>{c.level}</td>
                             <td>{y ? `${y.name} (${y.semester})` : '-'}</td>
-                            <td>{homeroom?.name ?? 'Belum ditentukan'}</td>
+                            <td>
+                              <span className="cell-two-lines">{homeroom?.name ?? 'Belum ditentukan'}</span>
+                            </td>
                             <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
                               <RowActionMenu
                                 ariaLabel={`Aksi kelas ${c.name}`}

@@ -158,14 +158,14 @@ export default function TeachingScheduleRecapPage() {
                       <td className="num">{idx + 1}</td>
                       <td className="cell-wrap col-name-wide">
                         <div className="recap-teacher-head">
-                          <span className="recap-teacher-name">{row.teacherName}</span>
+                          <span className="recap-teacher-name cell-two-lines">{row.teacherName}</span>
                           {!row.teacherActive && (
                             <span className="status-tag" data-tone="neutral">
                               Nonaktif
                             </span>
                           )}
                         </div>
-                        <div className="cell-sub">{row.teacherPosition}</div>
+                        <div className="cell-sub cell-two-lines">{row.teacherPosition}</div>
                         <div className="cell-sub recap-pegid">PegID: {row.teacherNip || '-'}</div>
                       </td>
                       <td className="recap-classes-cell">

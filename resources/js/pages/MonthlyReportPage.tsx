@@ -117,7 +117,6 @@ export default function MonthlyReportPage() {
   const [selectedClassId, setSelectedClassId] = useState<string>(filters?.classId ?? 'all');
   const [searchQuery, setSearchQuery] = useState('');
   const [printTarget, setPrintTarget] = useState<{ type: AttendableType; id: number } | null>(null);
-  const [selectedEntityId, setSelectedEntityId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!filters) return;
@@ -204,20 +203,9 @@ export default function MonthlyReportPage() {
     });
   }, [isTeacher, teachers, students, selectedClassId, searchQuery]);
 
-  const selectedEntity = useMemo(() => {
-    return filteredEntities.find((entity) => entity.id === selectedEntityId) ?? filteredEntities[0] ?? null;
-  }, [filteredEntities, selectedEntityId]);
-
   const openPrintPreview = (type: AttendableType, entity?: { id: number } | null) => {
     setPrintTarget({ type, id: entity?.id ?? 0 });
   };
-
-  const printEntity = useMemo(() => {
-    if (!printTarget) return null;
-    return printTarget.type === 'teacher'
-      ? teachers.find((t) => t.id === printTarget.id) ?? null
-      : students.find((s) => s.id === printTarget.id) ?? null;
-  }, [printTarget, teachers, students]);
 
   const printTeacherPages = useMemo(() => {
     if (!printTarget || printTarget.type !== 'teacher') return [];
@@ -249,15 +237,10 @@ export default function MonthlyReportPage() {
   const printSubtitle = useMemo(() => {
     if (!printTarget) return '';
     const period = `Bulan: ${formatDisplayMonth(selectedMonth)}`;
-    if (printTarget.type === 'teacher') {
-      if (!printEntity) return '';
-      const teacher = printEntity as Teacher;
-      return `${period} • ${teacher.name}${teacher.nip ? ` (PegID ${teacher.nip})` : ''}`;
-    }
     return `${period} • ${selectedClassLabel} • ${filteredEntities.length} siswa`;
-  }, [printTarget, printEntity, selectedMonth, selectedClassLabel, filteredEntities.length]);
+  }, [printTarget, selectedMonth, selectedClassLabel, filteredEntities.length]);
 
-  const canPreview = isTeacher ? selectedEntity !== null : filteredEntities.length > 0;
+  const canPreview = filteredEntities.length > 0;
 
   const matrixPdfHref = useMemo(() => {
     const params = new URLSearchParams({
@@ -267,19 +250,17 @@ export default function MonthlyReportPage() {
       month: selectedMonth,
     });
     if (isTeacher) {
-      if (selectedEntity) params.set('entity_id', String(selectedEntity.id));
+      const q = searchQuery.trim();
+      if (q) params.set('q', q);
     } else {
       params.set('class_id', selectedClassId);
     }
     return `/reports/monthly/export?${params.toString()}`;
-  }, [effectiveTarget, isTeacher, selectedClassId, selectedEntity, selectedMonth]);
+  }, [effectiveTarget, isTeacher, searchQuery, selectedClassId, selectedMonth]);
 
   const openPdfPreview = () => {
-    if (isTeacher) {
-      if (selectedEntity) openPrintPreview('teacher', selectedEntity);
-    } else if (filteredEntities.length > 0) {
-      openPrintPreview('student', filteredEntities[0]);
-    }
+    if (filteredEntities.length === 0) return;
+    openPrintPreview(isTeacher ? 'teacher' : 'student', filteredEntities[0]);
   };
 
   return (
@@ -307,7 +288,7 @@ export default function MonthlyReportPage() {
                         <th scope="col">Masuk</th>
                         <th scope="col">Pulang</th>
                         <th scope="col">Status</th>
-                        <th scope="col">Catatan</th>
+                        <th scope="col">Keterangan</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -431,13 +412,13 @@ export default function MonthlyReportPage() {
                 href={matrixPdfHref}
                 className="btn btn-tonal btn-sm"
                 aria-label={
-                  isTeacher && selectedEntity
-                    ? `Unduh matriks PDF ${selectedEntity.name}`
-                    : 'Unduh matriks PDF siswa'
+                  isTeacher
+                    ? `Unduh matriks PDF ${filteredEntities.length} guru`
+                    : `Unduh matriks PDF ${filteredEntities.length} siswa`
                 }
                 title={
-                  isTeacher && selectedEntity
-                    ? `Unduh file PDF matriks ${selectedEntity.name}`
+                  isTeacher
+                    ? `Unduh file PDF matriks ${filteredEntities.length} guru`
                     : `Unduh file PDF matriks ${filteredEntities.length} siswa`
                 }
               >
@@ -450,8 +431,8 @@ export default function MonthlyReportPage() {
                 type="button"
                 className="btn btn-tonal btn-sm"
                 disabled
-                aria-label={isTeacher ? 'Unduh matriks PDF' : 'Unduh matriks PDF siswa'}
-                title={isTeacher ? 'Pilih baris terlebih dahulu' : 'Belum ada data siswa'}
+                aria-label={isTeacher ? 'Unduh matriks PDF guru' : 'Unduh matriks PDF siswa'}
+                title={isTeacher ? 'Belum ada data guru' : 'Belum ada data siswa'}
               >
                 <FilePdf size={16} className="icon-blue" aria-hidden="true" />
                 <span>Matriks</span>
@@ -462,19 +443,15 @@ export default function MonthlyReportPage() {
               className="btn btn-sm"
               disabled={!canPreview}
               onClick={openPdfPreview}
-              aria-label={
-                isTeacher
-                  ? selectedEntity
-                    ? `Pratinjau PDF ${selectedEntity.name}`
-                    : 'Pratinjau PDF'
-                  : 'Pratinjau PDF daftar siswa'
-              }
+              aria-label={isTeacher ? 'Pratinjau PDF daftar guru' : 'Pratinjau PDF daftar siswa'}
               title={
-                isTeacher
-                  ? selectedEntity
-                    ? `Pratinjau PDF ${selectedEntity.name}`
-                    : 'Pilih baris terlebih dahulu'
-                  : `Pratinjau PDF ${filteredEntities.length} siswa`
+                canPreview
+                  ? isTeacher
+                    ? `Pratinjau PDF ${filteredEntities.length} guru`
+                    : `Pratinjau PDF ${filteredEntities.length} siswa`
+                  : isTeacher
+                    ? 'Belum ada data guru'
+                    : 'Belum ada data siswa'
               }
             >
               <md-ripple />
@@ -598,24 +575,16 @@ export default function MonthlyReportPage() {
                     const group = isTeacher
                       ? (entity as Teacher).position || '-'
                       : classMap.get((entity as Student).classId)?.name ?? '-';
-                    const isSelected = selectedEntity?.id === entity.id;
                     return (
-                      <tr
-                        key={entity.id}
-                        className={`is-selectable${isSelected ? ' is-selected' : ''}`}
-                        tabIndex={0}
-                        onClick={() => setSelectedEntityId(entity.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedEntityId(entity.id);
-                          }
-                        }}
-                      >
+                      <tr key={entity.id}>
                         <td className="num">{idx + 1}</td>
-                        <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>{entity.name}</td>
+                        <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>
+                          <span className="cell-two-lines">{entity.name}</span>
+                        </td>
                         {!isTeacher && <td className="num">{(entity as Student).nisn || '-'}</td>}
-                        <td className="cell-wrap">{group}</td>
+                        <td className="cell-wrap">
+                          <span className="cell-two-lines">{group}</span>
+                        </td>
                         <td className="num col-num-center">{summary.hadir}</td>
                         <td className="num col-num-center">{summary.terlambat}</td>
                         <td className="num col-num-center">{summary.sakit}</td>
