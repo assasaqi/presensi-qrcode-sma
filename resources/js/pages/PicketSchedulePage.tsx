@@ -210,6 +210,23 @@ export default function PicketSchedulePage() {
 
         <div className="page-header no-print">
           <h1 className="page-title">Jadwal Piket</h1>
+          <div className="page-actions panel-table-actions">
+            <button type="button" className="btn btn-tonal btn-sm" onClick={() => window.print()}>
+              <Printer size={16} className="icon-indigo" aria-hidden="true" />
+              <span>Cetak</span>
+            </button>
+            {canManage && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => openCreate(DAY_ORDER[0])}
+                disabled={teachers.length === 0}
+              >
+                <Plus size={16} aria-hidden="true" />
+                <span>Tambah</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="schedule-toolbar no-print">
@@ -221,29 +238,11 @@ export default function PicketSchedulePage() {
               id="picket-search"
               type="search"
               className="control-input"
-              placeholder="Cari guru piket..."
+              placeholder="Cari nama guru piket..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </search>
-
-          <div className="schedule-toolbar-actions">
-            <button type="button" className="btn btn-tonal" onClick={() => window.print()}>
-              <Printer size={18} className="icon-indigo" aria-hidden="true" />
-              <span>Cetak</span>
-            </button>
-            {canManage && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => openCreate(DAY_ORDER[0])}
-                disabled={teachers.length === 0}
-              >
-                <Plus size={18} aria-hidden="true" />
-                <span>Tambah</span>
-              </button>
-            )}
-          </div>
         </div>
 
         <section className="panel-table picket-panel" aria-label="Jadwal piket guru mingguan">
@@ -276,7 +275,7 @@ export default function PicketSchedulePage() {
                   <th scope="col" style={{ inlineSize: '5.75rem' }}>
                     Jam Pulang
                   </th>
-                  <th scope="col" className="col-nama-guru" style={{ inlineSize: '12rem' }}>
+                  <th scope="col" className="col-nama-guru col-name-wide" style={{ inlineSize: '16rem' }}>
                     Nama Guru
                   </th>
                   <th scope="col" className="col-kegiatan" style={{ inlineSize: '13rem' }}>
@@ -313,7 +312,7 @@ export default function PicketSchedulePage() {
                       </td>
                       <td className="num picket-time-cell">{row.jamMasuk || '-'}</td>
                       <td className="num picket-time-cell">{row.jamPulang || '-'}</td>
-                      <td className="col-nama-guru">
+                      <td className="col-nama-guru col-name-wide">
                         <div className="picket-teacher-cell">
                           <span className="col-equal-text" style={{ fontWeight: 600 }}>
                             {row.teacherName}

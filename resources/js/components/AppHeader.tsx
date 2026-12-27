@@ -246,7 +246,7 @@ function useNavModel() {
         currentUser.role === 'wali_kelas'
           ? 'Perwalian'
           : isManager || isKepalaMadrasah || isWakaKurikulum
-            ? 'Manajemen'
+            ? 'Laporan'
             : 'Menu Utama',
       children: reportSubItems,
     },
@@ -270,7 +270,7 @@ function useNavModel() {
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
       visible: isManager || isWakaKurikulum || isKepalaMadrasah,
-      section: 'Manajemen',
+      section: isAdmin || isWakaKurikulum ? 'Data Master' : 'Manajemen',
       children: masterSubItems,
     },
     {
@@ -286,11 +286,13 @@ function useNavModel() {
         currentUser.role === 'wali_kelas' ||
         isWakaKurikulum,
       section:
-        isAdmin || isKepalaMadrasah || isWakaKurikulum
-          ? 'Manajemen'
-          : currentUser.role === 'wali_kelas'
-            ? 'Perwalian'
-            : 'Menu Utama',
+        isAdmin
+          ? 'Sistem'
+          : isKepalaMadrasah || isWakaKurikulum
+            ? 'Manajemen'
+            : currentUser.role === 'wali_kelas'
+              ? 'Perwalian'
+              : 'Menu Utama',
     },
     {
       id: 'cards',
@@ -299,7 +301,7 @@ function useNavModel() {
       label: 'Kartu QR',
       icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
       visible: isAdmin,
-      section: 'Manajemen',
+      section: 'Sistem',
     },
     {
       id: 'settings',
@@ -318,7 +320,7 @@ function useNavModel() {
       : currentUser.role === 'piket'
         ? 'Petugas Piket'
         : currentUser.role === 'kepala_madrasah'
-          ? 'Kepala Madrasah'
+          ? 'Kepala Sekolah'
           : currentUser.role === 'guru'
             ? 'Guru'
             : 'Wali Kelas';

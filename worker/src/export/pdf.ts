@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf';
 // Impor langsung inti pembuat QR (tanpa renderer Node/canvas) agar aman di Workers.
 import QRCodeCore from 'qrcode/lib/core/qrcode.js';
-import type { SchoolSettingRow } from '../types';
+import { dateStr, daysInMonth, isoDayFromDate, MONTHS_LONG } from '../time';
+import type { CalendarEventRow, HolidayRow, SchoolSettingRow } from '../types';
 import type { DocumentPage, ExportLogo, ExportPayload } from './types';
 
 const PT = 0.352778; // mm per point
@@ -74,7 +75,17 @@ function computeColWidths(
 ): { widths: number[]; wrappable: boolean[] } {
   const padX = 1.6;
   const n = headers.length;
-  const flexNames = new Set(['Nama', 'Nama Guru', 'Nama Siswa', 'Catatan', 'Jabatan', 'Kelas', 'Mapel', 'Keterangan']);
+  const flexNames = new Set([
+    'Nama',
+    'Nama Guru',
+    'Nama Siswa',
+    'Nama Agenda / Libur',
+    'Catatan',
+    'Jabatan',
+    'Kelas',
+    'Mapel',
+    'Keterangan',
+  ]);
   const wrappable = headers.map((h) => flexNames.has(h));
 
   doc.setFontSize(fontSize);
@@ -288,6 +299,57 @@ interface PageDrawOpts {
   orientation: 'portrait' | 'landscape';
 }
 
+function drawKopSurat(
+  doc: jsPDF,
+  setting: SchoolSettingRow,
+  logo: ExportLogo | null | undefined,
+  marginL: number,
+  marginR: number,
+  topY: number,
+  compact: boolean,
+): number {
+  const pageW = doc.internal.pageSize.getWidth();
+  let y = topY;
+  const logoSize = compact ? 10.6 : 12.2;
+  let textX = marginL;
+  if (logo) {
+    try {
+      doc.addImage(logo.dataUrl, logo.format, marginL, y, logoSize, logoSize);
+      textX = marginL + logoSize + 2.8;
+    } catch {
+      textX = marginL;
+    }
+  }
+  const kopTitleSize = compact ? 9.8 : 11.3;
+  const kopMetaSize = 7.1;
+  const maxTextW = pageW - marginR - textX;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(kopTitleSize);
+  setColor(doc, 'setTextColor', COLOR.kopBlue);
+  const nameLines = splitLines(doc, setting.name, maxTextW);
+  let ty = y;
+  for (const line of nameLines) {
+    doc.text(line, textX, ty, { baseline: 'top' });
+    ty += kopTitleSize * PT * 1.2;
+  }
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(kopMetaSize);
+  setColor(doc, 'setTextColor', COLOR.gray);
+  const addressLine = `${setting.address || `NPSN: ${setting.npsn}`} | NPSN: ${setting.npsn}`;
+  const addrLines = splitLines(doc, addressLine, maxTextW);
+  ty += 0.6;
+  for (const line of addrLines) {
+    doc.text(line, textX, ty, { baseline: 'top' });
+    ty += kopMetaSize * PT * 1.35;
+  }
+  const kopBottom = Math.max(ty, logo ? y + logoSize : 0);
+  y = kopBottom + (compact ? 1.5 : 2.1);
+  setColor(doc, 'setDrawColor', COLOR.kopBlue);
+  doc.setLineWidth(1.6);
+  doc.line(marginL, y, pageW - marginR, y);
+  return y + (compact ? 2.1 : 3.2);
+}
+
 function drawOneReportPage(doc: jsPDF, payload: ExportPayload, page: DocumentPage, opts: PageDrawOpts): void {
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -297,47 +359,8 @@ function drawOneReportPage(doc: jsPDF, payload: ExportPayload, page: DocumentPag
   const bottomY = pageH - margin.b;
   const compact = opts.compact;
 
-  let y = margin.t;
-
   // ---------- Kop sekolah ----------
-  const logoSize = compact ? 10.6 : 12.2;
-  let textX = margin.l;
-  if (payload.logo) {
-    try {
-      doc.addImage(payload.logo.dataUrl, payload.logo.format, margin.l, y, logoSize, logoSize);
-      textX = margin.l + logoSize + 2.8;
-    } catch {
-      textX = margin.l;
-    }
-  }
-  const kopTitleSize = compact ? 9.8 : 11.3;
-  const kopMetaSize = 7.1;
-  const maxTextW = pageW - margin.r - textX;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(kopTitleSize);
-  setColor(doc, 'setTextColor', COLOR.kopBlue);
-  const nameLines = splitLines(doc, payload.setting.name, maxTextW);
-  let ty = y;
-  for (const line of nameLines) {
-    doc.text(line, textX, ty, { baseline: 'top' });
-    ty += kopTitleSize * PT * 1.2;
-  }
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(kopMetaSize);
-  setColor(doc, 'setTextColor', COLOR.gray);
-  const addressLine = `${payload.setting.address || `NPSN: ${payload.setting.npsn}`} | NPSN: ${payload.setting.npsn}`;
-  const addrLines = splitLines(doc, addressLine, maxTextW);
-  ty += 0.6;
-  for (const line of addrLines) {
-    doc.text(line, textX, ty, { baseline: 'top' });
-    ty += kopMetaSize * PT * 1.35;
-  }
-  const kopBottom = Math.max(ty, payload.logo ? y + logoSize : 0);
-  y = kopBottom + (compact ? 1.5 : 2.1);
-  setColor(doc, 'setDrawColor', COLOR.kopBlue);
-  doc.setLineWidth(1.6);
-  doc.line(margin.l, y, pageW - margin.r, y);
-  y += compact ? 2.1 : 3.2;
+  let y = drawKopSurat(doc, payload.setting, payload.logo, margin.l, margin.r, margin.t, compact);
 
   // ---------- Meta laporan ----------
   const titleSize = compact ? 8.3 : 9;
@@ -615,67 +638,67 @@ function drawQrVector(doc: jsPDF, text: string, x: number, y: number, size: numb
 }
 
 function drawQrCard(doc: jsPDF, card: QrCardItem, setting: SchoolSettingRow, x: number, y: number): void {
-  // Proporsi 640:840 mengikuti desain kartu JPG (60 x 78,75 mm)
-  const W = 60;
-  const H = 78.75;
-  const bannerH = 12;
+  // Ukuran kartu KTP ID-1 portrait (53.98 x 85.60 mm)
+  const W = 53.98;
+  const H = 85.6;
+  const bannerH = 11.5;
 
   // Latar kartu putih bersih
   setColor(doc, 'setFillColor', COLOR.white);
   doc.rect(x, y, W, H, 'F');
 
-  // Header hijau madrasah (#1b5e20)
-  doc.setFillColor(27, 94, 32);
+  // Header Royal Deep Blue (#001b7f) selaras tema web app
+  doc.setFillColor(0, 27, 127);
   doc.rect(x, y, W, bannerH, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.2);
-  const schoolLine = fitText(doc, pdfSafe(setting.name || 'PresensiQR'), W - 6);
-  doc.text(schoolLine, x + W / 2, y + 4.9, { align: 'center', baseline: 'middle' });
+  doc.setFontSize(6.8);
+  const schoolLine = fitText(doc, pdfSafe(setting.name || 'PresensiQR'), W - 5);
+  doc.text(schoolLine, x + W / 2, y + 4.7, { align: 'center', baseline: 'middle' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(5);
-  doc.setTextColor(220, 252, 231);
-  doc.text(pdfSafe(card.badge), x + W / 2, y + 8.7, { align: 'center', baseline: 'middle' });
+  doc.setFontSize(4.8);
+  doc.setTextColor(157, 213, 250);
+  doc.text(pdfSafe(card.badge), x + W / 2, y + 8.3, { align: 'center', baseline: 'middle' });
 
   // Frame QR di tengah kartu
-  const qrSize = 33.75;
-  const framePad = 1.68;
+  const qrSize = 31.5;
+  const framePad = 1.5;
   const frameSize = qrSize + framePad * 2;
   const frameX = x + (W - frameSize) / 2;
-  const frameY = y + 14.4;
-  doc.setDrawColor(209, 213, 219);
+  const frameY = y + 16;
+  doc.setDrawColor(194, 223, 249);
   doc.setLineWidth(0.25);
   doc.rect(frameX, frameY, frameSize, frameSize, 'S');
 
   drawQrVector(doc, card.token, frameX + framePad, frameY + framePad, qrSize);
 
   // Identitas terpusat di bawah QR
-  const infoMaxW = W - 7.5;
-  const nameSize = 7.8;
+  const infoMaxW = W - 6;
+  const nameSize = 7.4;
   const nameLH = nameSize * PT * 1.24;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(nameSize);
   let nameLines = splitLines(doc, card.name, infoMaxW);
   if (nameLines.length > 2) nameLines = nameLines.slice(0, 2);
 
-  let ty = frameY + frameSize + 4.2;
-  doc.setTextColor(17, 24, 39);
+  let ty = frameY + frameSize + 5;
+  doc.setTextColor(0, 4, 28);
   for (const line of nameLines) {
     doc.text(pdfSafe(line), x + W / 2, ty, { align: 'center', baseline: 'top' });
     ty += nameLH;
   }
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(5.5);
-  doc.setTextColor(55, 65, 81);
-  doc.text(fitText(doc, pdfSafe(card.sub), infoMaxW), x + W / 2, ty + 1, { align: 'center', baseline: 'top' });
+  doc.setFontSize(5.4);
+  doc.setTextColor(0, 27, 127);
+  doc.text(fitText(doc, pdfSafe(card.sub), infoMaxW), x + W / 2, ty + 1.2, { align: 'center', baseline: 'top' });
 
   doc.setFont('courier', 'normal');
-  doc.setFontSize(5);
-  doc.setTextColor(107, 114, 128);
-  doc.text(fitText(doc, pdfSafe(card.identifier), infoMaxW), x + W / 2, ty + 4.4, {
+  doc.setFontSize(4.9);
+  doc.setTextColor(51, 78, 140);
+  doc.text(fitText(doc, pdfSafe(card.identifier), infoMaxW), x + W / 2, ty + 4.8, {
     align: 'center',
     baseline: 'top',
   });
@@ -683,28 +706,28 @@ function drawQrCard(doc: jsPDF, card: QrCardItem, setting: SchoolSettingRow, x: 
   // Footer
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(4.2);
-  doc.setTextColor(156, 163, 175);
+  doc.setTextColor(107, 132, 184);
   doc.text('Pindai kartu ini di perangkat PresensiQR', x + W / 2, y + H - 2.6, {
     align: 'center',
     baseline: 'bottom',
   });
 
   // Garis tepi kartu luar
-  doc.setDrawColor(209, 213, 219);
+  doc.setDrawColor(194, 223, 249);
   doc.setLineWidth(0.25);
   doc.rect(x, y, W, H, 'S');
 }
 
-/** PDF kartu QR siswa/guru (proporsi JPG 640:840 -> 60 x 78,75 mm, 9 kartu per halaman A4). */
+/** PDF kartu QR siswa/guru ukuran KTP ID-1 portrait (53,98 x 85,60 mm, 9 kartu per halaman A4). */
 export function drawQrCardsPdf(setting: SchoolSettingRow, _logo: ExportLogo | null, cards: QrCardItem[]): Uint8Array {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const pageW = 210;
   const cols = 3;
   const perPage = 9;
-  const cardW = 60;
-  const cardH = 78.75;
-  const colGap = 6;
-  const rowGap = 7.5;
+  const cardW = 53.98;
+  const cardH = 85.6;
+  const colGap = 8;
+  const rowGap = 6;
   const totalGridW = cols * cardW + (cols - 1) * colGap;
   const left = (pageW - totalGridW) / 2;
   const top = 10;
@@ -728,5 +751,206 @@ export function drawQrCardsPdf(setting: SchoolSettingRow, _logo: ExportLogo | nu
       drawQrCard(doc, card, setting, x, y);
     });
   }
+  return new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);
+}
+
+// =====================================================================
+// Kalender Pendidikan Tahunan (A4 Portrait 3x4)
+// =====================================================================
+
+export interface CalendarYearPdfInput {
+  year: number;
+  setting: SchoolSettingRow;
+  logo: ExportLogo | null;
+  holidays: HolidayRow[];
+  events: CalendarEventRow[];
+  operationalDays: number[];
+  printedAt: string;
+}
+
+const CAL_CATEGORY_COLORS: Record<string, { bg: RGB; text: RGB; label: string }> = {
+  national: { bg: [255, 234, 234], text: [179, 0, 0], label: 'Libur Nasional' },
+  school: { bg: [219, 234, 254], text: [0, 69, 213], label: 'Libur Sekolah' },
+  semester: { bg: [224, 242, 254], text: [3, 105, 161], label: 'Awal Semester' },
+  mpls: { bg: [220, 252, 231], text: [21, 128, 61], label: 'MPLS' },
+  asesmen: { bg: [254, 243, 199], text: [180, 83, 9], label: 'ASAS / ASAT' },
+  ujian: { bg: [252, 231, 243], text: [190, 24, 93], label: 'Ujian Sekolah' },
+  rapor: { bg: [237, 233, 254], text: [109, 40, 217], label: 'Rapor' },
+  kegiatan: { bg: [232, 240, 254], text: [29, 78, 216], label: 'Kegiatan Pendidikan' },
+  off: { bg: [241, 245, 249], text: [100, 116, 139], label: 'Bukan hari operasional' },
+};
+
+/** PDF kalender tahunan 12 bulan (3 kolom x 4 baris) dengan highlight libur & agenda. */
+export function drawCalendarYearPdf(input: CalendarYearPdfInput): Uint8Array {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const pageW = 210;
+  const margin = { t: 10, l: 10, r: 10, b: 10 };
+  const contentW = pageW - margin.l - margin.r;
+
+  let y = drawKopSurat(doc, input.setting, input.logo, margin.l, margin.r, margin.t, true);
+
+  setColor(doc, 'setTextColor', COLOR.text);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.2);
+  doc.text(`KALENDER PENDIDIKAN TAHUN ${input.year}`, margin.l, y, { baseline: 'top' });
+  y += 4.3;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  setColor(doc, 'setTextColor', COLOR.gray);
+  doc.text(
+    pdfSafe(
+      `Tahun ${input.year} | ${input.holidays.length} Hari Libur & ${input.events.length} Agenda Pendidikan | Dicetak: ${input.printedAt}`,
+    ),
+    margin.l,
+    y,
+    { baseline: 'top' },
+  );
+  y += 4.6;
+
+  const cols = 3;
+  const colGap = 5;
+  const rowGap = 3.5;
+  const cardW = (contentW - colGap * (cols - 1)) / cols;
+  const cardH = 51;
+  const weekLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+  const cellW = cardW / 7;
+  const opSet = new Set(input.operationalDays);
+
+  for (let month = 1; month <= 12; month++) {
+    const col = (month - 1) % cols;
+    const row = Math.floor((month - 1) / cols);
+    const x = margin.l + col * (cardW + colGap);
+    const cy = y + row * (cardH + rowGap);
+
+    // Bingkai kartu bulan
+    setColor(doc, 'setFillColor', COLOR.white);
+    doc.rect(x, cy, cardW, cardH, 'F');
+    doc.setFillColor(240, 244, 249);
+    doc.rect(x, cy, cardW, 6.8, 'F');
+    setColor(doc, 'setDrawColor', COLOR.border);
+    doc.setLineWidth(0.25);
+    doc.rect(x, cy, cardW, cardH, 'S');
+    doc.line(x, cy + 6.8, x + cardW, cy + 6.8);
+
+    const totalDays = daysInMonth(input.year, month);
+    const monthStart = dateStr(input.year, month, 1);
+    const monthEnd = dateStr(input.year, month, totalDays);
+    const monthHols = input.holidays.filter((h) => {
+      const end = h.end_date && h.end_date >= h.date ? h.end_date : h.date;
+      return h.date <= monthEnd && end >= monthStart;
+    });
+    const monthEvents = input.events.filter((ev) => {
+      const end = ev.end_date && ev.end_date >= ev.start_date ? ev.end_date : ev.start_date;
+      return ev.start_date <= monthEnd && end >= monthStart;
+    });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(0, 27, 127);
+    doc.text(MONTHS_LONG[month - 1] ?? String(month), x + 2.2, cy + 3.4, { baseline: 'middle' });
+
+    const counts: string[] = [];
+    if (monthHols.length > 0) counts.push(`${monthHols.length}L`);
+    if (monthEvents.length > 0) counts.push(`${monthEvents.length}A`);
+    if (counts.length > 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.5);
+      setColor(doc, 'setTextColor', COLOR.gray);
+      doc.text(counts.join(' · '), x + cardW - 2, cy + 3.4, { align: 'right', baseline: 'middle' });
+    }
+
+    // Header nama hari
+    const whY = cy + 6.8;
+    const whH = 4.5;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.2);
+    for (let dIdx = 0; dIdx < 7; dIdx++) {
+      const wx = x + dIdx * cellW + cellW / 2;
+      const isOffWeekday = opSet.size > 0 && !opSet.has(dIdx + 1);
+      if (isOffWeekday) doc.setTextColor(179, 0, 0);
+      else setColor(doc, 'setTextColor', COLOR.gray);
+      doc.text(weekLabels[dIdx], wx, whY + whH / 2, { align: 'center', baseline: 'middle' });
+    }
+
+    // 6 baris tanggal
+    const firstDow = isoDayFromDate(monthStart); // 1..7
+    const leading = firstDow - 1;
+    const gridTop = whY + whH;
+    const rowStep = (cardH - 6.8 - whH - 1.1) / 6;
+
+    for (let idx = 0; idx < 42; idx++) {
+      const dayNum = idx - leading + 1;
+      if (dayNum < 1 || dayNum > totalDays) continue;
+      const rIdx = Math.floor(idx / 7);
+      const cIdx = idx % 7;
+      const cx = x + cIdx * cellW + 0.35;
+      const ry = gridTop + rIdx * rowStep + 0.25;
+      const cw = cellW - 0.7;
+      const ch = rowStep - 0.5;
+      const iso = dateStr(input.year, month, dayNum);
+      const dow = cIdx + 1;
+      const isOff = opSet.size > 0 && !opSet.has(dow);
+
+      const dayHols = monthHols.filter((h) => {
+        const end = h.end_date && h.end_date >= h.date ? h.end_date : h.date;
+        return iso >= h.date && iso <= end;
+      });
+      const dayEvs = monthEvents.filter((ev) => {
+        const end = ev.end_date && ev.end_date >= ev.start_date ? ev.end_date : ev.start_date;
+        return iso >= ev.start_date && iso <= end;
+      });
+
+      let palette: { bg: RGB; text: RGB } | null = null;
+      let bold = false;
+      if (dayHols.length > 0) {
+        palette = dayHols.some((h) => h.is_national) ? CAL_CATEGORY_COLORS.national : CAL_CATEGORY_COLORS.school;
+        bold = true;
+      } else if (dayEvs.length > 0) {
+        palette = CAL_CATEGORY_COLORS[dayEvs[0].category] ?? CAL_CATEGORY_COLORS.kegiatan;
+        bold = true;
+      } else if (isOff) {
+        palette = CAL_CATEGORY_COLORS.off;
+      }
+
+      if (palette) {
+        setColor(doc, 'setFillColor', palette.bg);
+        doc.rect(cx, ry, cw, ch, 'F');
+        setColor(doc, 'setTextColor', palette.text);
+      } else {
+        setColor(doc, 'setTextColor', COLOR.text);
+      }
+
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setFontSize(6.2);
+      doc.text(String(dayNum), cx + cw / 2, ry + ch / 2, { align: 'center', baseline: 'middle' });
+    }
+  }
+
+  // Legenda warna di bawah grid
+  const legendTop = y + 4 * cardH + 3 * rowGap + 2.5;
+  const legendKeys = ['national', 'school', 'semester', 'mpls', 'asesmen', 'ujian', 'rapor', 'kegiatan', 'off'];
+  let lx = margin.l;
+  let ly = legendTop;
+  doc.setFontSize(6);
+  for (const key of legendKeys) {
+    const item = CAL_CATEGORY_COLORS[key];
+    doc.setFont('helvetica', 'normal');
+    const tw = doc.getTextWidth(item.label);
+    const pillW = 3.2 + 1.4 + tw + 4;
+    if (lx + pillW > pageW - margin.r) {
+      lx = margin.l;
+      ly += 4.6;
+    }
+    setColor(doc, 'setFillColor', item.bg);
+    doc.rect(lx, ly + 0.3, 3.2, 3.2, 'F');
+    setColor(doc, 'setDrawColor', COLOR.border);
+    doc.setLineWidth(0.2);
+    doc.rect(lx, ly + 0.3, 3.2, 3.2, 'S');
+    setColor(doc, 'setTextColor', COLOR.text);
+    doc.text(item.label, lx + 4.5, ly + 1.9, { baseline: 'middle' });
+    lx += pillW;
+  }
+
   return new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);
 }

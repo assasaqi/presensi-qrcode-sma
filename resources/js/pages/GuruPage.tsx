@@ -243,6 +243,19 @@ export default function GuruPage() {
               {teacher.nip ? ` · PegID ${teacher.nip}` : ''}
             </div>
           </div>
+          {tab === 'daily' && actionsNode}
+          {tab === 'schedule' && (
+            <div className="page-actions panel-table-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => window.print()}
+              >
+                <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                <span>Cetak</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {tab !== 'schedule' && (
@@ -327,7 +340,6 @@ export default function GuruPage() {
           <section className="panel-table">
             <div className="panel-table-head">
               {filtersNode}
-              {actionsNode}
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Riwayat kehadiran harian">
@@ -382,16 +394,6 @@ export default function GuruPage() {
               <div>
                 <h2 className="panel-table-title">Jadwal Mingguan</h2>
                 <div className="cell-sub">{teacherIdentity}</div>
-              </div>
-              <div className="page-actions panel-table-actions">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => window.print()}
-                >
-                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                  <span>Cetak</span>
-                </button>
               </div>
             </div>
 

@@ -10,6 +10,7 @@ import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportH
 import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { teacherToneStyle } from '../services/scheduleColor';
+import { MAPEL_GROUPS, MAPEL_SET } from '../services/teacherMapel';
 import { SharedPageProps } from '../types/attendance';
 
 interface ScheduleRow {
@@ -83,37 +84,6 @@ const SLOT_RANGES = [
   '11.30–12.15',
   '12.15–13.00',
 ];
-
-const MAPEL_GROUPS: ReadonlyArray<{ label: string; options: readonly string[] }> = [
-  {
-    label: 'Mapel PAI & Bahasa Arab',
-    options: [
-      "Al-Qur'an Hadis",
-      'Akidah Akhlak',
-      'Fikih',
-      'Sejarah Kebudayaan Islam (SKI)',
-      'Bahasa Arab',
-    ],
-  },
-  {
-    label: 'Mapel Umum & Pilihan',
-    options: [
-      'Pendidikan Pancasila',
-      'Bahasa Indonesia',
-      'Matematika',
-      'Ilmu Pengetahuan Alam (IPA)',
-      'Ilmu Pengetahuan Sosial (IPS)',
-      'Bahasa Inggris',
-      'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
-      'Informatika',
-      'Seni Budaya',
-      'Prakarya',
-      'Muatan Lokal',
-    ],
-  },
-];
-
-const MAPEL_SET = new Set(MAPEL_GROUPS.flatMap((group) => group.options));
 
 const JAM_KE_OPTIONS = Array.from({ length: SLOT_COUNT }, (_, idx) => `Jam ke-${idx + 1}`);
 const JAM_KE_SET = new Set(JAM_KE_OPTIONS);
@@ -397,6 +367,16 @@ export default function TeachingSchedulePage() {
 
         <div className="page-header no-print">
           <h1 className="page-title">Jadwal Mengajar</h1>
+          <div className="page-actions panel-table-actions">
+            <Link href="/teaching-schedules/recap" className="btn btn-tonal btn-sm">
+              <ChartBar size={16} className="icon-pink" aria-hidden="true" />
+              <span>Rekap Jam</span>
+            </Link>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openCreate()}>
+              <Plus size={16} aria-hidden="true" />
+              <span>Tambah Jadwal</span>
+            </button>
+          </div>
         </div>
 
         <div className="schedule-toolbar no-print">
@@ -408,7 +388,7 @@ export default function TeachingSchedulePage() {
               id="schedule-search"
               type="search"
               className="control-input"
-              placeholder="Cari jadwal..."
+              placeholder="Cari guru, mapel, atau kelas SMA..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -433,17 +413,6 @@ export default function TeachingSchedulePage() {
               </select>
             </div>
           )}
-
-          <div className="schedule-toolbar-actions">
-            <Link href="/teaching-schedules/recap" className="btn btn-tonal">
-              <ChartBar size={18} className="icon-pink" aria-hidden="true" />
-              <span>Rekap Jam</span>
-            </Link>
-            <button type="button" className="btn btn-primary" onClick={() => openCreate()}>
-              <Plus size={18} aria-hidden="true" />
-              <span>Tambah Jadwal</span>
-            </button>
-          </div>
         </div>
 
         <section className="panel-table schedule-panel">
@@ -676,6 +645,7 @@ export default function TeachingSchedulePage() {
                 id="sch-ket"
                 type="text"
                 className="control-input"
+                placeholder="Contoh: Ruang Lab Komputer / Praktikum (opsional)"
                 value={form.data.keterangan}
                 onChange={(e) => updateField('keterangan', e.target.value)}
               />

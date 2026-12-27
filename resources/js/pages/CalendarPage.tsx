@@ -4,6 +4,7 @@ import {
   CaretDown,
   CaretLeft,
   CaretRight,
+  FilePdf,
   PencilSimple,
   Plus,
   Trash,
@@ -62,10 +63,10 @@ const EVENT_TONES: CalendarEventCategory[] = [
 const EVENT_LABELS: Record<CalendarEventCategory, string> = {
   semester: 'Awal Semester',
   mpls: 'MPLS',
-  asesmen: 'ASAS',
-  ujian: 'Ujian Madrasah',
+  asesmen: 'ASAS / ASAT',
+  ujian: 'Ujian Sekolah',
   rapor: 'Rapor',
-  kegiatan: 'Kegiatan Kemenag',
+  kegiatan: 'Kegiatan Pendidikan',
 };
 
 function toIsoDate(year: number, month: number, day: number): string {
@@ -176,7 +177,7 @@ function dayAriaLabel(day: CalendarDay): string | undefined {
   return [
     formatDisplayDateLong(day.iso),
     holidayNames
-      ? `${holidayTone === 'national' ? 'Libur Nasional' : 'Libur Madrasah'}: ${holidayNames}`
+      ? `${holidayTone === 'national' ? 'Libur Nasional' : 'Libur Sekolah'}: ${holidayNames}`
       : '',
     eventNames ? `Agenda: ${eventNames}` : '',
     day.isToday ? 'Hari ini' : '',
@@ -302,7 +303,7 @@ export default function CalendarPage() {
         title: holiday.name,
         description: holiday.description ?? '',
         chipKind: (holiday.isNational ? 'national' : 'school') as 'national' | 'school',
-        chipLabel: holiday.isNational ? 'Libur Nasional' : 'Libur Madrasah',
+        chipLabel: holiday.isNational ? 'Libur Nasional' : 'Libur Sekolah',
         holiday,
       })),
       ...yearEvents.map((event) => ({
@@ -544,9 +545,59 @@ export default function CalendarPage() {
       <Head title="Kalender" />
 
       <div className="report-page calendar-page">
-        <div className="page-header">
+        <div className="page-header no-print">
           <div>
             <h1 className="page-title">Kalender</h1>
+          </div>
+          <div className="page-actions panel-table-actions">
+            <a
+              href={`/calendar/export?type=calendar&year=${viewYear}`}
+              className="btn btn-sm"
+              aria-label={`Unduh PDF Kalender ${viewYear}`}
+              title={`Unduh PDF Kalender ${viewYear}`}
+            >
+              <md-ripple />
+              <FilePdf size={16} className="icon-red" aria-hidden="true" />
+              <span>PDF Kalender</span>
+            </a>
+            <a
+              href={`/calendar/export?type=agenda&year=${viewYear}`}
+              className="btn btn-sm"
+              aria-label={`Unduh PDF Agenda ${viewYear}`}
+              title={`Unduh PDF Agenda ${viewYear}`}
+            >
+              <md-ripple />
+              <FilePdf size={16} className="icon-blue" aria-hidden="true" />
+              <span>PDF Agenda</span>
+            </a>
+            <button
+              type="button"
+              className={`btn btn-sm calendar-page-agenda-btn${agendaOpen ? ' is-active' : ''}`}
+              aria-pressed={agendaOpen}
+              aria-label={agendaOpen ? 'Tampilkan kalender tahunan' : 'Tampilkan daftar agenda dan hari libur'}
+              title={agendaOpen ? 'Kembali ke tampilan Kalender' : 'Buka daftar Agenda & Hari Libur'}
+              onClick={() => setAgendaOpen((open) => !open)}
+            >
+              {agendaOpen ? (
+                <>
+                  <CalendarBlank size={16} aria-hidden="true" />
+                  <span>Kalender</span>
+                </>
+              ) : (
+                <>
+                  <CalendarDots size={16} aria-hidden="true" />
+                  <span>Agenda</span>
+                  <span className="calendar-agenda-badge num">{yearHolidays.length + yearEvents.length}</span>
+                </>
+              )}
+            </button>
+            {canManage && agendaOpen && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={openAgendaCreate}>
+                <md-ripple />
+                <Plus size={16} aria-hidden="true" />
+                <span>Tambah</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -573,17 +624,8 @@ export default function CalendarPage() {
                 </button>
               </div>
 
-              <div className="calendar-page-toolbar-actions">
-                <button
-                  type="button"
-                  className={`btn btn-sm calendar-page-agenda-btn${agendaOpen ? ' is-active' : ''}`}
-                  aria-pressed={agendaOpen}
-                  onClick={() => setAgendaOpen((open) => !open)}
-                >
-                  <CalendarDots size={16} aria-hidden="true" />
-                  <span>Agenda</span>
-                  <span className="calendar-agenda-badge num">{yearHolidays.length + yearEvents.length}</span>
-                </button>
+              <div className="cell-sub num">
+                {yearHolidays.length} hari libur &middot; {yearEvents.length} agenda
               </div>
 
               <div
@@ -643,12 +685,6 @@ export default function CalendarPage() {
                       {yearHolidays.length} hari libur &middot; {yearEvents.length} agenda kalender pendidikan tahun {viewYear}
                     </div>
                   </div>
-                  {canManage && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={openAgendaCreate}>
-                      <Plus size={16} aria-hidden="true" />
-                      <span>Tambah</span>
-                    </button>
-                  )}
                 </div>
 
                 <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel agenda dan hari libur">
@@ -889,7 +925,7 @@ export default function CalendarPage() {
                   </span>
                   <span className="calendar-page-legend-item">
                     <span className="calendar-page-legend-swatch" data-kind="school" aria-hidden="true" />
-                    Libur Madrasah
+                    Libur Sekolah
                   </span>
                   {EVENT_TONES.map((tone) => (
                     <span key={tone} className="calendar-page-legend-item">
@@ -906,8 +942,7 @@ export default function CalendarPage() {
                     Bukan hari operasional
                   </span>
                   <span className="calendar-page-legend-source">
-                    Agenda: Kaldik Kemenag TA 2026/2027 (Keputusan Dirjen Pendis No. 4860
-                    Tahun 2026) · Libur nasional: SKB 3 Menteri
+                    Agenda: Kalender Pendidikan SMA TA 2026/2027 (Kemendikdasmen) · Libur nasional: SKB 3 Menteri
                   </span>
                 </div>
               </>
@@ -960,7 +995,7 @@ export default function CalendarPage() {
                     onChange={(e) => agendaForm.setData('is_national', e.target.value === '1')}
                   >
                     <option value="1">Libur Nasional</option>
-                    <option value="0">Libur Madrasah</option>
+                    <option value="0">Libur Sekolah</option>
                   </select>
                 </div>
               ) : (
@@ -1024,8 +1059,8 @@ export default function CalendarPage() {
                 className="control-input"
                 placeholder={
                   agendaForm.data.entryGroup === 'holiday'
-                    ? 'Contoh: Libur Semester Ganjil'
-                    : 'Contoh: Asesmen Sumatif Tengah Semester'
+                    ? 'Contoh: Libur Semester Ganjil SMA'
+                    : 'Contoh: MPLS SMA / Asesmen Sumatif Tengah Semester'
                 }
                 value={agendaForm.data.title}
                 onChange={(e) => agendaForm.setData('title', e.target.value)}
@@ -1042,7 +1077,7 @@ export default function CalendarPage() {
                 id="ag-desc"
                 type="text"
                 className="control-input"
-                placeholder="Opsional"
+                placeholder="Keterangan tambahan agenda (opsional)"
                 value={agendaForm.data.description}
                 onChange={(e) => agendaForm.setData('description', e.target.value)}
               />

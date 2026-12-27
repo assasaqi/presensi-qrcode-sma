@@ -637,7 +637,7 @@ export class LocalDb {
       port: config.port ?? 5432,
       user: config.user ?? 'postgres',
       password: config.password ?? 'root',
-      database: config.database ?? 'presensiqr',
+      database: config.database ?? 'presensiqr_sma',
       max: 8,
       application_name: 'presensiqr-local',
     });

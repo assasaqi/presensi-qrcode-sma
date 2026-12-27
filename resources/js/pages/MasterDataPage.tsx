@@ -19,6 +19,7 @@ import { QrCodeImage } from '../components/QrCodeImage';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { downloadQrCardImage } from '../services/qrCardCanvas';
+import { MAPEL_GROUPS } from '../services/teacherMapel';
 import {
   AcademicYear,
   Classroom,
@@ -48,57 +49,38 @@ interface ConfirmActionState {
 
 const PAGE_SIZE = 25;
 
-const MTS_JABATAN_GROUPS: ReadonlyArray<{ label: string; options: readonly string[] }> = [
+const SMA_JABATAN_GROUPS: ReadonlyArray<{ label: string; options: readonly string[] }> = [
   {
     label: 'Jabatan Umum & Struktural',
     options: [
       'Guru Mata Pelajaran',
-      'Kepala Madrasah',
-      'Wakil Kepala Madrasah',
+      'Kepala Sekolah',
+      'Wakil Kepala Sekolah',
       'Guru Bimbingan dan Konseling (BK)',
       'Staf Tata Usaha',
-      'Operator Madrasah',
+      'Operator Sekolah',
     ],
   },
   {
-    label: 'Mapel PAI & Bahasa Arab (KBC MTs)',
-    options: [
-      "Guru Al-Qur'an Hadis",
-      'Guru Akidah Akhlak',
-      'Guru Fikih',
-      'Guru Sejarah Kebudayaan Islam (SKI)',
-      'Guru Bahasa Arab',
-    ],
+    label: 'Guru Mata Pelajaran Wajib (SMA)',
+    options: MAPEL_GROUPS[0].options.map((mapel) => `Guru ${mapel}`),
   },
   {
-    label: 'Mapel Umum & Pilihan (KBC MTs)',
-    options: [
-      'Guru Pendidikan Pancasila',
-      'Guru Bahasa Indonesia',
-      'Guru Matematika',
-      'Guru Ilmu Pengetahuan Alam (IPA)',
-      'Guru Ilmu Pengetahuan Sosial (IPS)',
-      'Guru Bahasa Inggris',
-      'Guru Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
-      'Guru Informatika',
-      'Guru Seni Budaya',
-      'Guru Prakarya',
-      'Guru Koding dan Kecerdasan Artifisial',
-      'Guru Muatan Lokal',
-    ],
+    label: 'Guru Mata Pelajaran Pilihan (SMA)',
+    options: MAPEL_GROUPS[1].options.map((mapel) => `Guru ${mapel}`),
   },
 ];
 
-const MTS_JABATAN_SET = new Set(MTS_JABATAN_GROUPS.flatMap((group) => group.options));
+const SMA_JABATAN_SET = new Set(SMA_JABATAN_GROUPS.flatMap((group) => group.options));
 
 const CUSTOM_TASK_OPTION = '__custom__';
 
-const MTS_TUGAS_TAMBAHAN_GROUPS: ReadonlyArray<{
+const SMA_TUGAS_TAMBAHAN_GROUPS: ReadonlyArray<{
   label: string;
   options: ReadonlyArray<{ value: string; label: string; adminOnly?: boolean }>;
 }> = [
   {
-    label: 'Wakil Kepala Madrasah',
+    label: 'Wakil Kepala Sekolah',
     options: [
       {
         value: 'Waka Kurikulum',
@@ -118,7 +100,7 @@ const MTS_TUGAS_TAMBAHAN_GROUPS: ReadonlyArray<{
       { value: 'Kepala Laboratorium IPA', label: 'Kepala Laboratorium IPA' },
       { value: 'Kepala Laboratorium Komputer', label: 'Kepala Laboratorium Komputer' },
       { value: 'Koordinator Bimbingan Konseling (BK)', label: 'Koordinator Bimbingan Konseling (BK)' },
-      { value: 'Bendahara Madrasah', label: 'Bendahara Madrasah' },
+      { value: 'Bendahara Sekolah', label: 'Bendahara Sekolah' },
       { value: 'Petugas Piket', label: 'Petugas Piket' },
     ],
   },
@@ -132,8 +114,8 @@ const MTS_TUGAS_TAMBAHAN_GROUPS: ReadonlyArray<{
   },
 ];
 
-const MTS_TUGAS_TAMBAHAN_VALUE_SET = new Set(
-  MTS_TUGAS_TAMBAHAN_GROUPS.flatMap((group) => group.options.map((opt) => opt.value.toLowerCase())),
+const SMA_TUGAS_TAMBAHAN_VALUE_SET = new Set(
+  SMA_TUGAS_TAMBAHAN_GROUPS.flatMap((group) => group.options.map((opt) => opt.value.toLowerCase())),
 );
 
 export default function MasterDataPage() {
@@ -213,7 +195,7 @@ export default function MasterDataPage() {
   const classForm = useForm({
     academic_year_id: activeAcademicYear?.id ? String(activeAcademicYear.id) : String(academicYears[0]?.id ?? ''),
     name: '',
-    level: 'VII',
+    level: '',
     homeroom_teacher_id: teachers[0]?.id ? String(teachers[0].id) : '',
   });
 
@@ -379,7 +361,7 @@ export default function MasterDataPage() {
     classForm.setData({
       academic_year_id: String(activeAcademicYear?.id ?? academicYears[0]?.id ?? ''),
       name: '',
-      level: 'VII',
+      level: '',
       homeroom_teacher_id: teachers[0]?.id ? String(teachers[0].id) : '',
     });
     setClassModalOpen(true);
@@ -524,6 +506,130 @@ export default function MasterDataPage() {
           <div>
             <h1 className="page-title">{pageTitle}</h1>
           </div>
+          {!isWali && tab === 'students' && (
+            <div className="page-actions panel-table-actions">
+              <a
+                href="/import-template/students"
+                className="btn btn-sm"
+                aria-label="Unduh Template Excel Siswa"
+                title="Template Excel"
+              >
+                <md-ripple />
+                <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                <span>Template Excel</span>
+              </a>
+
+              <input
+                ref={studentImportRef}
+                type="file"
+                accept=".xlsx,.csv"
+                className="visually-hidden"
+                onChange={(e) => handleImportUpload('students', e.currentTarget)}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => studentImportRef.current?.click()}
+                aria-label="Impor Excel atau CSV Siswa"
+                title="Impor Excel/CSV"
+              >
+                <md-ripple />
+                <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                <span>Impor</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={openStudentCreate}
+                aria-label="Tambah Siswa"
+                title="Tambah Siswa"
+              >
+                <md-ripple />
+                <Plus size={16} aria-hidden="true" />
+                <span>Tambah Siswa</span>
+              </button>
+            </div>
+          )}
+
+          {!isWali && tab === 'teachers' && !isWakaOnly && (
+            <div className="page-actions panel-table-actions">
+              <a
+                href="/import-template/teachers"
+                className="btn btn-sm"
+                aria-label="Unduh Template Excel Guru"
+                title="Template Excel"
+              >
+                <md-ripple />
+                <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                <span>Template Excel</span>
+              </a>
+
+              <input
+                ref={teacherImportRef}
+                type="file"
+                accept=".xlsx,.csv"
+                className="visually-hidden"
+                onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => teacherImportRef.current?.click()}
+                aria-label="Impor Excel atau CSV Guru"
+                title="Impor Excel/CSV"
+              >
+                <md-ripple />
+                <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                <span>Impor</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={openTeacherCreate}
+                aria-label="Tambah Guru"
+                title="Tambah Guru"
+              >
+                <md-ripple />
+                <Plus size={16} aria-hidden="true" />
+                <span>Tambah Guru</span>
+              </button>
+            </div>
+          )}
+
+          {!isWali && tab === 'classes' && (
+            <div className="page-actions panel-table-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={openClassCreate}
+                aria-label="Tambah Kelas"
+                title="Tambah Kelas"
+              >
+                <md-ripple />
+                <Plus size={16} aria-hidden="true" />
+                <span>Tambah Kelas</span>
+              </button>
+            </div>
+          )}
+
+          {tab === 'cards' && (
+            <div className="page-actions panel-table-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={cardEntities.length === 0}
+                onClick={() => setPrintPreviewOpen(true)}
+                aria-label="Pratinjau PDF Kartu QR"
+                title="Pratinjau PDF Kartu QR"
+              >
+                <md-ripple />
+                <FilePdf size={16} className="icon-red" aria-hidden="true" />
+                <span>Pratinjau PDF</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {!isWali && tab === 'students' && (
@@ -553,55 +659,11 @@ export default function MasterDataPage() {
                     id="master-search"
                     type="search"
                     className="control-input"
-                    placeholder="Cari nama atau NISN..."
+                    placeholder="Cari nama atau NISN siswa..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </search>
-              </div>
-
-              <div className="page-actions panel-table-actions no-print">
-                <a
-                  href="/import-template/students"
-                  className="btn btn-sm"
-                  aria-label="Unduh Template Excel Siswa"
-                  title="Template Excel"
-                >
-                  <md-ripple />
-                  <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
-                  <span>Template Excel</span>
-                </a>
-
-                <input
-                  ref={studentImportRef}
-                  type="file"
-                  accept=".xlsx,.csv"
-                  className="visually-hidden"
-                  onChange={(e) => handleImportUpload('students', e.currentTarget)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => studentImportRef.current?.click()}
-                  aria-label="Impor Excel atau CSV Siswa"
-                  title="Impor Excel/CSV"
-                >
-                  <md-ripple />
-                  <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
-                  <span>Impor</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={openStudentCreate}
-                  aria-label="Tambah Siswa"
-                  title="Tambah Siswa"
-                >
-                  <md-ripple />
-                  <Plus size={16} aria-hidden="true" />
-                  <span>Tambah Siswa</span>
-                </button>
               </div>
             </div>
 
@@ -610,9 +672,9 @@ export default function MasterDataPage() {
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" style={{ minInlineSize: '12rem' }}>Nama</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '16rem' }}>Nama</th>
                     <th scope="col" style={{ inlineSize: '8.5rem' }}>NISN</th>
-                    <th scope="col" className="col-num-center" style={{ inlineSize: '4.25rem' }}>L/P</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '8.5rem', whiteSpace: 'nowrap' }}>Jenis Kelamin</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Kelas</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
                     <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
@@ -629,7 +691,7 @@ export default function MasterDataPage() {
                     pagedStudents.map((s, idx) => (
                       <tr key={s.id}>
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
-                        <td style={{ fontWeight: 600 }}>{s.name}</td>
+                        <td className="col-name-wide" style={{ fontWeight: 600 }}>{s.name}</td>
                         <td className="num">{s.nisn || '-'}</td>
                         <td className="col-num-center">{s.gender}</td>
                         <td>{classMap.get(s.classId)?.name ?? '-'}</td>
@@ -737,58 +799,12 @@ export default function MasterDataPage() {
                     id="master-search"
                     type="search"
                     className="control-input"
-                    placeholder="Cari nama atau PegID..."
+                    placeholder="Cari nama, NIP, atau NUPTK guru..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </search>
               </div>
-
-              {!isWakaOnly && (
-                <div className="page-actions panel-table-actions no-print">
-                  <a
-                    href="/import-template/teachers"
-                    className="btn btn-sm"
-                    aria-label="Unduh Template Excel Guru"
-                    title="Template Excel"
-                  >
-                    <md-ripple />
-                    <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
-                    <span>Template Excel</span>
-                  </a>
-
-                  <input
-                    ref={teacherImportRef}
-                    type="file"
-                    accept=".xlsx,.csv"
-                    className="visually-hidden"
-                    onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => teacherImportRef.current?.click()}
-                    aria-label="Impor Excel atau CSV Guru"
-                    title="Impor Excel/CSV"
-                  >
-                    <md-ripple />
-                    <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
-                    <span>Impor</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={openTeacherCreate}
-                    aria-label="Tambah Guru"
-                    title="Tambah Guru"
-                  >
-                    <md-ripple />
-                    <Plus size={16} aria-hidden="true" />
-                    <span>Tambah Guru</span>
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel data guru">
@@ -796,7 +812,7 @@ export default function MasterDataPage() {
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" style={{ minInlineSize: '12rem' }}>Nama</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '16rem' }}>Nama</th>
                     <th scope="col" style={{ inlineSize: '8.5rem' }}>PegID</th>
                     <th scope="col" style={{ minInlineSize: '9rem' }}>Jabatan</th>
                     <th scope="col" style={{ minInlineSize: '9.5rem' }}>Tugas Tambahan</th>
@@ -818,18 +834,12 @@ export default function MasterDataPage() {
                       return (
                       <tr key={t.id}>
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
-                        <td style={{ fontWeight: 600 }}>{t.name}</td>
+                        <td className="col-name-wide" style={{ fontWeight: 600 }}>{t.name}</td>
                         <td className="num">{t.nip || t.nuptk || '-'}</td>
                         <td>{t.position}</td>
                         <td>
                           {(t.additionalTasks ?? []).length > 0 ? (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                              {(t.additionalTasks ?? []).map((task) => (
-                                <span key={task} className="status-tag" data-tone="info">
-                                  {task}
-                                </span>
-                              ))}
-                            </div>
+                            <span>{(t.additionalTasks ?? []).join(', ')}</span>
                           ) : (
                             <span className="cell-sub">-</span>
                           )}
@@ -955,25 +965,11 @@ export default function MasterDataPage() {
                     id="master-search"
                     type="search"
                     className="control-input"
-                    placeholder="Cari kelas atau wali kelas..."
+                    placeholder="Cari kelas SMA atau wali kelas..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </search>
-              </div>
-
-              <div className="page-actions panel-table-actions no-print">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={openClassCreate}
-                  aria-label="Tambah Kelas"
-                  title="Tambah Kelas"
-                >
-                  <md-ripple />
-                  <Plus size={16} aria-hidden="true" />
-                  <span>Tambah Kelas</span>
-                </button>
               </div>
             </div>
 
@@ -985,7 +981,7 @@ export default function MasterDataPage() {
                     <th scope="col" style={{ inlineSize: '8rem' }}>Kelas</th>
                     <th scope="col" style={{ inlineSize: '7rem' }}>Tingkat</th>
                     <th scope="col" style={{ inlineSize: '12rem' }}>Tahun Ajaran</th>
-                    <th scope="col" style={{ minInlineSize: '12rem' }}>Wali Kelas</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '16rem' }}>Wali Kelas</th>
                     <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
@@ -1108,21 +1104,6 @@ export default function MasterDataPage() {
                   </div>
                 )}
               </div>
-
-              <div className="page-actions panel-table-actions no-print">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={cardEntities.length === 0}
-                  onClick={() => setPrintPreviewOpen(true)}
-                  aria-label="Pratinjau PDF Kartu QR"
-                  title="Pratinjau PDF Kartu QR"
-                >
-                  <md-ripple />
-                  <FilePdf size={16} className="icon-red" aria-hidden="true" />
-                  <span>Pratinjau PDF</span>
-                </button>
-              </div>
             </div>
 
             <div className="panel-table-card-body">
@@ -1140,7 +1121,7 @@ export default function MasterDataPage() {
                       </div>
                       <div className="qr-id-card-body">
                         <div className="qr-id-card-qr">
-                          <QrCodeImage value={card.qrToken} size={156} label={`QR ${card.name}`} />
+                          <QrCodeImage value={card.qrToken} size={112} label={`QR ${card.name}`} />
                         </div>
                         <div className="qr-id-card-meta">
                           <div className="qr-id-card-name">{card.name}</div>
@@ -1250,6 +1231,7 @@ export default function MasterDataPage() {
                 id="st-name"
                 type="text"
                 className="control-input"
+                placeholder="Contoh: Ahmad Pratama"
                 value={studentForm.data.name}
                 onChange={(e) => studentForm.setData('name', e.target.value)}
                 required
@@ -1262,6 +1244,7 @@ export default function MasterDataPage() {
                   id="st-nisn"
                   type="text"
                   className="control-input mono"
+                  placeholder="Contoh: 0081234567"
                   value={studentForm.data.nisn}
                   onChange={(e) => studentForm.setData('nisn', e.target.value)}
                 />
@@ -1303,6 +1286,7 @@ export default function MasterDataPage() {
                   id="st-phone"
                   type="text"
                   className="control-input mono"
+                  placeholder="Contoh: 081234567890"
                   value={studentForm.data.parent_phone}
                   onChange={(e) => studentForm.setData('parent_phone', e.target.value)}
                 />
@@ -1339,6 +1323,7 @@ export default function MasterDataPage() {
                     id="tr-name"
                     type="text"
                     className="control-input"
+                    placeholder="Contoh: Drs. Budi Santoso, M.Pd."
                     value={teacherForm.data.name}
                     onChange={(e) => teacherForm.setData('name', e.target.value)}
                     required
@@ -1352,6 +1337,7 @@ export default function MasterDataPage() {
                       id="tr-nip"
                       type="text"
                       className="control-input mono"
+                      placeholder="Contoh: 198001012005011001"
                       value={teacherForm.data.nip}
                       onChange={(e) => teacherForm.setData('nip', e.target.value)}
                     />
@@ -1363,6 +1349,7 @@ export default function MasterDataPage() {
                       id="tr-nuptk"
                       type="text"
                       className="control-input mono"
+                      placeholder="Contoh: 1234567890123456"
                       value={teacherForm.data.nuptk}
                       onChange={(e) => teacherForm.setData('nuptk', e.target.value)}
                     />
@@ -1374,6 +1361,7 @@ export default function MasterDataPage() {
                     id="tr-phone"
                     type="text"
                     className="control-input mono"
+                    placeholder="Contoh: 081234567890"
                     value={teacherForm.data.phone}
                     onChange={(e) => teacherForm.setData('phone', e.target.value)}
                   />
@@ -1390,10 +1378,10 @@ export default function MasterDataPage() {
                 onChange={(e) => teacherForm.setData('position', e.target.value)}
                 required
               >
-                {teacherForm.data.position && !MTS_JABATAN_SET.has(teacherForm.data.position) && (
+                {teacherForm.data.position && !SMA_JABATAN_SET.has(teacherForm.data.position) && (
                   <option value={teacherForm.data.position}>{teacherForm.data.position}</option>
                 )}
-                {MTS_JABATAN_GROUPS.map((group) => (
+                {SMA_JABATAN_GROUPS.map((group) => (
                   <optgroup key={group.label} label={group.label}>
                     {group.options.map((pos) => (
                       <option key={pos} value={pos}>
@@ -1432,7 +1420,7 @@ export default function MasterDataPage() {
                           setCustomTaskMode(true);
                           setTaskDraft(
                             selectedAdditionalTask &&
-                              !MTS_TUGAS_TAMBAHAN_VALUE_SET.has(selectedAdditionalTask.toLowerCase())
+                              !SMA_TUGAS_TAMBAHAN_VALUE_SET.has(selectedAdditionalTask.toLowerCase())
                               ? selectedAdditionalTask
                               : '',
                           );
@@ -1447,10 +1435,10 @@ export default function MasterDataPage() {
                       <option value="">— Tidak ada tugas tambahan —</option>
                       {selectedAdditionalTask &&
                         !hasLockedWaka &&
-                        !MTS_TUGAS_TAMBAHAN_VALUE_SET.has(selectedAdditionalTask.toLowerCase()) && (
+                        !SMA_TUGAS_TAMBAHAN_VALUE_SET.has(selectedAdditionalTask.toLowerCase()) && (
                           <option value={selectedAdditionalTask}>{selectedAdditionalTask}</option>
                         )}
-                      {MTS_TUGAS_TAMBAHAN_GROUPS.map((group) => {
+                      {SMA_TUGAS_TAMBAHAN_GROUPS.map((group) => {
                         const options = group.options.filter(
                           (opt) => !opt.adminOnly || isAdmin || (hasLockedWaka && opt.value === 'Waka Kurikulum'),
                         );
@@ -1479,7 +1467,7 @@ export default function MasterDataPage() {
                           type="text"
                           className="control-input"
                           aria-label="Tulis nama tugas tambahan"
-                          placeholder="Tulis nama tugas tambahan, lalu tekan Terapkan"
+                          placeholder="Contoh: Pembina OSIS / Kepala Lab, lalu tekan Terapkan"
                           maxLength={80}
                           value={taskDraft}
                           onChange={(e) => setTaskDraft(e.target.value)}
@@ -1566,6 +1554,7 @@ export default function MasterDataPage() {
                   id="ta-pass"
                   type="password"
                   className="control-input"
+                  placeholder="Minimal 6 karakter"
                   value={teacherAccountForm.data.password}
                   onChange={(e) => teacherAccountForm.setData('password', e.target.value)}
                   minLength={6}
@@ -1581,6 +1570,7 @@ export default function MasterDataPage() {
                   id="ta-pin"
                   type="password"
                   className="control-input mono"
+                  placeholder="Opsional, 4–16 digit"
                   value={teacherAccountForm.data.kiosk_pin}
                   onChange={(e) => teacherAccountForm.setData('kiosk_pin', e.target.value)}
                   minLength={4}
@@ -1630,7 +1620,7 @@ export default function MasterDataPage() {
                   id="cl-name"
                   type="text"
                   className="control-input"
-                  placeholder="Contoh: VII-B"
+                  placeholder="Contoh: X-A / XI IPA 1"
                   value={classForm.data.name}
                   onChange={(e) => classForm.setData('name', e.target.value)}
                   required
@@ -1642,7 +1632,7 @@ export default function MasterDataPage() {
                   id="cl-level"
                   type="text"
                   className="control-input"
-                  placeholder="VII / VIII / IX"
+                  placeholder="X / XI / XII"
                   value={classForm.data.level}
                   onChange={(e) => classForm.setData('level', e.target.value)}
                   required

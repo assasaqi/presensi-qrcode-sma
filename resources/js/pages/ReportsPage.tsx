@@ -555,7 +555,7 @@ export default function ReportsPage() {
           id="report-search"
           type="search"
           className="control-input"
-          placeholder={isTeacher ? 'Cari nama...' : 'Cari nama atau NISN...'}
+          placeholder={isTeacher ? 'Cari nama guru...' : 'Cari nama atau NISN siswa...'}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -601,6 +601,49 @@ export default function ReportsPage() {
           <div>
             <h1 className="page-title">{pageHeading}</h1>
           </div>
+          {tab === 'daily' && (
+            <div className="page-actions panel-table-actions">
+              <a
+                href={`/reports/export?format=pdf&${exportQueryString}`}
+                className="btn btn-sm"
+                title="Unduh Laporan Harian PDF"
+              >
+                <FilePdf size={16} className="icon-red" aria-hidden="true" />
+                <span>PDF</span>
+              </a>
+              <a
+                href={`/reports/export?format=xlsx&${exportQueryString}`}
+                className="btn btn-sm"
+                title="Unduh Laporan Harian Excel"
+              >
+                <FileXls size={16} className="icon-green" aria-hidden="true" />
+                <span>Excel</span>
+              </a>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => window.print()}
+                title="Cetak"
+              >
+                <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                <span>Cetak</span>
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-tonal"
+                  disabled={isActionDisabled}
+                  title={
+                    actionDisabledReason ?? 'Tandai personel tanpa catatan sebagai Alpa'
+                  }
+                  onClick={() => setAlpaConfirmOpen(true)}
+                >
+                  <UserMinus size={16} className="icon-amber" aria-hidden="true" />
+                  <span>Generate Alpa</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {tab === 'daily' && (isOffDay || (canManageAttendance && isDateNotToday)) && (
@@ -629,69 +672,28 @@ export default function ReportsPage() {
           <section className="panel-table">
             <div className="panel-table-head">
               {reportFiltersNode}
-              <div className="page-actions panel-table-actions no-print">
-                <a
-                  href={`/reports/export?format=pdf&${exportQueryString}`}
-                  className="btn btn-sm"
-                  title="Unduh Laporan Harian PDF"
-                >
-                  <FilePdf size={16} className="icon-red" aria-hidden="true" />
-                  <span>PDF</span>
-                </a>
-                <a
-                  href={`/reports/export?format=xlsx&${exportQueryString}`}
-                  className="btn btn-sm"
-                  title="Unduh Laporan Harian Excel"
-                >
-                  <FileXls size={16} className="icon-green" aria-hidden="true" />
-                  <span>Excel</span>
-                </a>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => window.print()}
-                  title="Cetak"
-                >
-                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                  <span>Cetak</span>
-                </button>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-tonal"
-                    disabled={isActionDisabled}
-                    title={
-                      actionDisabledReason ?? 'Tandai personel tanpa catatan sebagai Alpa'
-                    }
-                    onClick={() => setAlpaConfirmOpen(true)}
-                  >
-                    <UserMinus size={16} className="icon-amber" aria-hidden="true" />
-                    <span>Generate Alpa</span>
-                  </button>
-                )}
-              </div>
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel laporan harian">
               <table className="report-table report-table-daily">
                 <colgroup>
                   <col style={{ width: canManageAttendance ? '4%' : '4.5%' }} />
-                  <col style={{ width: isTeacher ? (canManageAttendance ? '22%' : '24%') : (canManageAttendance ? '19%' : '20.5%') }} />
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '26%' : '28.5%') : (canManageAttendance ? '22%' : '24.5%') }} />
+                  {!isTeacher && <col style={{ width: canManageAttendance ? '9.5%' : '10%' }} />}
                   {!isTeacher && <col style={{ width: canManageAttendance ? '10.5%' : '11%' }} />}
-                  {!isTeacher && <col style={{ width: canManageAttendance ? '5%' : '5.5%' }} />}
-                  <col style={{ width: isTeacher ? (canManageAttendance ? '19.5%' : '21.5%') : (canManageAttendance ? '10%' : '10.5%') }} />
-                  <col style={{ width: canManageAttendance ? '8.5%' : '9%' }} />
-                  <col style={{ width: canManageAttendance ? '8.5%' : '9%' }} />
-                  <col style={{ width: canManageAttendance ? '11.5%' : '12%' }} />
-                  <col style={{ width: isTeacher ? (canManageAttendance ? '17%' : '20%') : (canManageAttendance ? '14%' : '18%') }} />
-                  {canManageAttendance && <col style={{ width: '9%' }} />}
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '18%' : '19.5%') : (canManageAttendance ? '8%' : '8.5%') }} />
+                  <col style={{ width: canManageAttendance ? '7.5%' : '8%' }} />
+                  <col style={{ width: canManageAttendance ? '7.5%' : '8%' }} />
+                  <col style={{ width: canManageAttendance ? '10.5%' : '11%' }} />
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '17.5%' : '20%') : (canManageAttendance ? '13%' : '15.5%') }} />
+                  {canManageAttendance && <col style={{ width: isTeacher ? '9%' : '8.5%' }} />}
                 </colgroup>
                 <thead>
                   <tr>
                     <th scope="col">No</th>
-                    <th scope="col">Nama</th>
+                    <th scope="col" className="col-name-wide">Nama</th>
                     {!isTeacher && <th scope="col">NISN</th>}
-                    {!isTeacher && <th scope="col" style={{ textAlign: 'center' }}>L/P</th>}
+                    {!isTeacher && <th scope="col" style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>Jenis Kelamin</th>}
                     <th scope="col">{isTeacher ? 'Jabatan' : 'Kelas'}</th>
                     <th scope="col">Masuk</th>
                     <th scope="col">Pulang</th>
@@ -723,7 +725,7 @@ export default function ReportsPage() {
                       return (
                         <tr key={entity.id}>
                           <td className="num">{idx + 1}</td>
-                          <td className="cell-wrap" style={{ fontWeight: 600 }}>{entity.name}</td>
+                          <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>{entity.name}</td>
                           {!isTeacher && <td className="num">{(entity as Student).nisn || '-'}</td>}
                           {!isTeacher && (
                             <td className="num" style={{ textAlign: 'center' }}>
@@ -1082,8 +1084,8 @@ export default function ReportsPage() {
               }}
               placeholder={
                 requiresNote(formStatus)
-                  ? 'Wajib diisi, misalnya rapat dinas atau surat izin'
-                  : 'Opsional'
+                  ? 'Wajib diisi, misalnya surat izin orang tua atau tugas dinas SMA'
+                  : 'Catatan tambahan (opsional)'
               }
               disabled={savingAttendance}
             />

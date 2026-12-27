@@ -14,6 +14,7 @@ import {
   WifiSlash,
 } from '@phosphor-icons/react';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useKioskShell } from '../components/AuthenticatedLayout';
 import { NativeDialog } from '../components/NativeDialog';
 import { StatusTag } from '../components/StatusTag';
@@ -67,7 +68,7 @@ export default function KioskPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
-  const { kioskLocked, setKioskLocked, registerUnlockHandler } = useKioskShell();
+  const { kioskLocked, setKioskLocked, registerUnlockHandler, topbarAccessorySlot } = useKioskShell();
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [unlockCredential, setUnlockCredential] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -439,69 +440,71 @@ export default function KioskPage() {
     return <WarningCircle size={28} weight="fill" aria-hidden="true" />;
   };
 
+  const kioskTopbarControls = (
+    <div className="kiosk-topbar-actions">
+      <div
+        className="status-tag status-tag-icon"
+        data-tone={isOnline ? 'ok' : 'err'}
+        role="status"
+        aria-label={isOnline ? 'Terhubung ke server' : 'Tidak ada koneksi internet/LAN'}
+        title={isOnline ? 'Terhubung ke server' : 'Tidak ada koneksi internet/LAN'}
+      >
+        {isOnline ? <WifiHigh size={17} aria-hidden="true" /> : <WifiSlash size={17} aria-hidden="true" />}
+      </div>
+
+      <div className="status-tag kiosk-clock" data-tone="info" title="Waktu saat ini">
+        <Clock size={16} aria-hidden="true" />
+        <span className="num">{clockText}</span>
+      </div>
+
+      <button
+        type="button"
+        className="btn btn-sm btn-icon-only"
+        onClick={() => {
+          const nextMuted = !muted;
+          if (nextMuted) {
+            stopScanSpeech();
+          } else {
+            unlockScanAudio();
+            unlockScanSpeech();
+          }
+          setMuted(nextMuted);
+        }}
+        aria-label={muted ? 'Aktifkan suara beep' : 'Bisukan suara beep'}
+        title={muted ? 'Suara dibisukan' : 'Suara aktif'}
+      >
+        <md-ripple />
+        {muted ? <SpeakerSlash size={18} className="icon-amber" aria-hidden="true" /> : <SpeakerHigh size={18} className="icon-violet" aria-hidden="true" />}
+      </button>
+
+      {!kioskLocked && (
+        <button
+          type="button"
+          className="btn btn-tonal btn-sm btn-icon-only"
+          onClick={() => {
+            unlockAudioFeedback();
+            void handleLockKiosk();
+          }}
+          aria-label="Kunci Pemindai QR"
+          title="Kunci Pemindai QR"
+        >
+          <md-ripple />
+          <LockKey size={18} className="icon-amber" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <>
       <Head title="Pemindai QR" />
+
+      {topbarAccessorySlot ? createPortal(kioskTopbarControls, topbarAccessorySlot) : null}
 
       <div className="kiosk-stage">
         <div className="page-header">
           <div>
             <h1 className="page-title">Pemindai QR Presensi</h1>
-          </div>
-
-          <div className="page-actions panel-table-actions">
-            <div
-              className="status-tag"
-              data-tone={isOnline ? 'ok' : 'err'}
-              role="status"
-              title={isOnline ? 'Terhubung ke server' : 'Tidak ada koneksi internet/LAN'}
-            >
-              {isOnline ? <WifiHigh size={15} aria-hidden="true" /> : <WifiSlash size={15} aria-hidden="true" />}
-              <span>{isOnline ? 'Terhubung' : 'Terputus'}</span>
-            </div>
-
-            <div className="status-tag kiosk-clock" data-tone="info">
-              <Clock size={16} aria-hidden="true" />
-              <span className="num">{clockText}</span>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                const nextMuted = !muted;
-                if (nextMuted) {
-                  stopScanSpeech();
-                } else {
-                  unlockScanAudio();
-                  unlockScanSpeech();
-                }
-                setMuted(nextMuted);
-              }}
-              aria-label={muted ? 'Aktifkan suara beep' : 'Bisukan suara beep'}
-              title={muted ? 'Suara dibisukan' : 'Suara aktif'}
-            >
-              <md-ripple />
-              {muted ? <SpeakerSlash size={16} className="icon-amber" aria-hidden="true" /> : <SpeakerHigh size={16} className="icon-violet" aria-hidden="true" />}
-              <span>{muted ? 'Suara Mati' : 'Suara'}</span>
-            </button>
-
-            {!kioskLocked && (
-              <button
-                type="button"
-                className="btn btn-tonal btn-sm"
-                onClick={() => {
-                  unlockAudioFeedback();
-                  void handleLockKiosk();
-                }}
-                aria-label="Kunci Pemindai QR"
-                title="Kunci Pemindai QR"
-              >
-                <md-ripple />
-                <LockKey size={16} className="icon-amber" aria-hidden="true" />
-                <span>Kunci</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -636,7 +639,7 @@ export default function KioskPage() {
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col">Nama</th>
+                    <th scope="col" className="col-name-wide">Nama</th>
                     <th scope="col">Peran</th>
                     <th scope="col">Masuk</th>
                     <th scope="col">Pulang</th>
@@ -659,7 +662,7 @@ export default function KioskPage() {
                       return (
                         <tr key={rec.id}>
                           <td className="num">{idx + 1}</td>
-                          <td>
+                          <td className="col-name-wide">
                             <div style={{ fontWeight: 600 }}>
                               {teacher?.name ?? student?.name ?? `#${rec.attendableId}`}
                             </div>

@@ -285,7 +285,7 @@ export default function DashboardPage() {
               <thead>
                 <tr>
                   <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                  <SortableTh label="Nama" sortKey="name" sort={sort} onToggle={toggleSort} />
+                  <SortableTh label="Nama" sortKey="name" sort={sort} onToggle={toggleSort} className="col-name-wide" />
                   <SortableTh label={groupLabel} sortKey="group" sort={sort} onToggle={toggleSort} />
                   <SortableTh label="Masuk" sortKey="checkIn" sort={sort} onToggle={toggleSort} />
                   <SortableTh label="Pulang" sortKey="checkOut" sort={sort} onToggle={toggleSort} />
@@ -305,7 +305,7 @@ export default function DashboardPage() {
                     return (
                       <tr key={rec.id}>
                         <td className="num">{idx + 1}</td>
-                        <td>
+                        <td className="col-name-wide">
                           <div style={{ fontWeight: 600 }}>
                             {teacher?.name ?? `#${rec.attendableId}`}
                           </div>
@@ -327,7 +327,7 @@ export default function DashboardPage() {
                     return (
                       <tr key={rec.id}>
                         <td className="num">{idx + 1}</td>
-                        <td>
+                        <td className="col-name-wide">
                           <div style={{ fontWeight: 600 }}>
                             {student?.name ?? `#${rec.attendableId}`}
                           </div>

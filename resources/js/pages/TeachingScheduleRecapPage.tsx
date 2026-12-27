@@ -73,14 +73,24 @@ export default function TeachingScheduleRecapPage() {
           <div className="schedule-page-title-row">
             <h1 className="page-title">Rekap Jadwal Mengajar</h1>
           </div>
-          {canManageSchedules && (
-            <div className="page-actions">
+          <div className="page-actions panel-table-actions">
+            {canManageSchedules && (
               <Link href="/teaching-schedules" className="btn btn-sm">
                 <ArrowLeft size={16} aria-hidden="true" />
                 <span>Jadwal Mengajar</span>
               </Link>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.print()}
+              aria-label="Cetak Rekap Jadwal Mengajar"
+              title="Cetak"
+            >
+              <Printer size={16} className="icon-indigo" aria-hidden="true" />
+              <span>Cetak</span>
+            </button>
+          </div>
         </div>
 
         <section className="panel-table">
@@ -98,23 +108,11 @@ export default function TeachingScheduleRecapPage() {
                   id="recap-search"
                   type="search"
                   className="control-input"
-                  placeholder="Cari guru, PegID, kelas, atau mapel..."
+                  placeholder="Cari guru, NIP, kelas SMA, atau mapel..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </search>
-            </div>
-            <div className="page-actions panel-table-actions no-print">
-              <button
-                type="button"
-                className="btn"
-                onClick={() => window.print()}
-                aria-label="Cetak Rekap Jadwal Mengajar"
-                title="Cetak"
-              >
-                <Printer size={18} className="icon-indigo" aria-hidden="true" />
-                <span>Cetak</span>
-              </button>
             </div>
           </div>
 
@@ -127,7 +125,7 @@ export default function TeachingScheduleRecapPage() {
             <table className="report-table teaching-recap-table">
               <colgroup>
                 <col style={{ width: '3.5rem' }} />
-                <col style={{ width: '21%' }} />
+                <col style={{ width: '28%' }} />
                 <col />
                 <col style={{ width: '7.5rem' }} />
                 <col style={{ width: '10rem' }} />
@@ -135,7 +133,7 @@ export default function TeachingScheduleRecapPage() {
               <thead>
                 <tr>
                   <th scope="col">No</th>
-                  <th scope="col">Nama Guru</th>
+                  <th scope="col" className="col-name-wide">Nama Guru</th>
                   <th scope="col">Kelas yang Diajar</th>
                   <th scope="col" className="col-num-center">
                     Jumlah Kelas
@@ -158,7 +156,7 @@ export default function TeachingScheduleRecapPage() {
                   filteredRecap.map((row, idx) => (
                     <tr key={row.teacherId}>
                       <td className="num">{idx + 1}</td>
-                      <td className="cell-wrap">
+                      <td className="cell-wrap col-name-wide">
                         <div className="recap-teacher-head">
                           <span className="recap-teacher-name">{row.teacherName}</span>
                           {!row.teacherActive && (

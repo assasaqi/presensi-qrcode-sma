@@ -5,32 +5,42 @@ export interface MapelGroup {
 
 export const MAPEL_GROUPS: readonly MapelGroup[] = [
   {
-    label: 'Mapel PAI & Bahasa Arab',
+    label: 'Mata Pelajaran Wajib (SMA)',
     options: [
-      "Al-Qur'an Hadis",
-      'Akidah Akhlak',
-      'Fikih',
-      'Sejarah Kebudayaan Islam (SKI)',
-      'Bahasa Arab',
-    ],
-  },
-  {
-    label: 'Mapel Umum & Pilihan',
-    options: [
+      'Pendidikan Agama dan Budi Pekerti',
       'Pendidikan Pancasila',
       'Bahasa Indonesia',
       'Matematika',
-      'Ilmu Pengetahuan Alam (IPA)',
-      'Ilmu Pengetahuan Sosial (IPS)',
       'Bahasa Inggris',
       'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
-      'Informatika',
-      'Koding dan Kecerdasan Artifisial',
+      'Sejarah',
       'Seni Budaya',
-      'Prakarya',
+      'Prakarya dan Kewirausahaan',
+      'Informatika',
       'Muatan Lokal',
-      'Bimbingan dan Konseling (BK)',
     ],
+  },
+  {
+    label: 'Mata Pelajaran Pilihan & Peminatan (SMA)',
+    options: [
+      'Matematika Tingkat Lanjut',
+      'Fisika',
+      'Kimia',
+      'Biologi',
+      'Ekonomi',
+      'Sosiologi',
+      'Geografi',
+      'Antropologi',
+      'Bahasa Indonesia Tingkat Lanjut',
+      'Bahasa Inggris Tingkat Lanjut',
+      'Bahasa Arab',
+      'Bahasa Jepang',
+      'Koding dan Kecerdasan Artifisial',
+    ],
+  },
+  {
+    label: 'Layanan Bimbingan',
+    options: ['Bimbingan dan Konseling (BK)'],
   },
 ];
 
@@ -39,12 +49,14 @@ export const MAPEL_OPTIONS: readonly string[] = MAPEL_GROUPS.flatMap((group) => 
 export const MAPEL_SET = new Set<string>(MAPEL_OPTIONS);
 
 const MAPEL_ALIASES: Record<string, string> = {
-  ipa: 'Ilmu Pengetahuan Alam (IPA)',
-  ips: 'Ilmu Pengetahuan Sosial (IPS)',
+  pai: 'Pendidikan Agama dan Budi Pekerti',
+  pabp: 'Pendidikan Agama dan Budi Pekerti',
+  pkn: 'Pendidikan Pancasila',
+  ppkn: 'Pendidikan Pancasila',
+  mtk: 'Matematika',
   pjok: 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
+  pkwu: 'Prakarya dan Kewirausahaan',
   bk: 'Bimbingan dan Konseling (BK)',
-  ski: 'Sejarah Kebudayaan Islam (SKI)',
-  'al-quran hadis': "Al-Qur'an Hadis",
 };
 
 export function resolveMapelFromTeacherPosition(position: string | null | undefined): string {

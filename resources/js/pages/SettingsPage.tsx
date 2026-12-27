@@ -55,7 +55,7 @@ const ROLE_LABELS: Record<Role, string> = {
   piket: 'Petugas Piket',
   wali_kelas: 'Wali Kelas',
   guru: 'Guru',
-  kepala_madrasah: 'Kepala Madrasah',
+  kepala_madrasah: 'Kepala Sekolah',
 };
 
 const isTeacherRole = (role: Role): boolean => role === 'guru' || role === 'wali_kelas';
@@ -433,6 +433,15 @@ export default function SettingsPage() {
           <div>
             <h1 className="page-title">Pengaturan Sistem</h1>
           </div>
+          {tab === 'users' && (
+            <div className="page-actions panel-table-actions">
+              <button type="button" className="btn btn-primary btn-sm" onClick={openUserCreate}>
+                <md-ripple />
+                <Plus size={16} aria-hidden="true" />
+                <span>Tambah Akun</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="tablist" role="tablist" aria-label="Kategori Pengaturan">
@@ -549,6 +558,7 @@ export default function SettingsPage() {
                     id="sch-name"
                     type="text"
                     className="control-input"
+                    placeholder="Contoh: SMA Negeri 1 ..."
                     value={profileForm.data.name}
                     onChange={(e) => profileForm.setData('name', e.target.value)}
                     required
@@ -561,6 +571,7 @@ export default function SettingsPage() {
                     id="sch-npsn"
                     type="text"
                     className="control-input mono"
+                    placeholder="Contoh: 20100123"
                     value={profileForm.data.npsn}
                     onChange={(e) => profileForm.setData('npsn', e.target.value)}
                   />
@@ -573,6 +584,7 @@ export default function SettingsPage() {
                   id="sch-addr"
                   type="text"
                   className="control-input"
+                  placeholder="Contoh: Jl. Pendidikan No. 1, ..."
                   value={profileForm.data.address}
                   onChange={(e) => profileForm.setData('address', e.target.value)}
                 />
@@ -585,6 +597,7 @@ export default function SettingsPage() {
                     id="sch-kepsek"
                     type="text"
                     className="control-input"
+                    placeholder="Contoh: Dra. Siti Aminah, M.Pd."
                     value={profileForm.data.principal_name}
                     onChange={(e) => profileForm.setData('principal_name', e.target.value)}
                   />
@@ -595,6 +608,7 @@ export default function SettingsPage() {
                     id="sch-nip"
                     type="text"
                     className="control-input mono"
+                    placeholder="Contoh: 197505102000032001"
                     value={profileForm.data.principal_nip}
                     onChange={(e) => profileForm.setData('principal_nip', e.target.value)}
                   />
@@ -772,18 +786,13 @@ export default function SettingsPage() {
                 <h2 className="panel-table-title">Akun Pengguna &amp; PIN Pemindai QR</h2>
                 <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, Wali Kelas, dan PIN keluar Pemindai QR</div>
               </div>
-              <button type="button" className="btn btn-primary" onClick={openUserCreate}>
-                <md-ripple />
-                <Plus size={18} aria-hidden="true" />
-                <span>Tambah Akun</span>
-              </button>
             </div>
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel akun pengguna">
               <table>
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col">Nama</th>
+                    <th scope="col" className="col-name-wide">Nama</th>
                     <th scope="col">Nama Pengguna</th>
                     <th scope="col">Peran</th>
                     <th scope="col">PIN Pemindai QR</th>
@@ -797,7 +806,7 @@ export default function SettingsPage() {
                     return (
                       <tr key={u.id}>
                         <td className="num">{idx + 1}</td>
-                        <td style={{ fontWeight: 600 }}>
+                        <td className="col-name-wide" style={{ fontWeight: 600 }}>
                           {u.name}
                           {isSelf && <span className="cell-sub"> (Anda)</span>}
                         </td>
@@ -925,6 +934,7 @@ export default function SettingsPage() {
                       min={10}
                       max={5000}
                       className="control-input num"
+                      placeholder="Contoh: 100"
                       value={locationForm.data.location_radius_meters}
                       onChange={(e) => locationForm.setData('location_radius_meters', e.target.value)}
                     />
@@ -1039,7 +1049,7 @@ export default function SettingsPage() {
                 >
                   <option value="admin">Super Admin</option>
                   <option value="piket">Petugas Piket</option>
-                  <option value="kepala_madrasah">Kepala Madrasah</option>
+                  <option value="kepala_madrasah">Kepala Sekolah</option>
                   <option value="wali_kelas">Wali Kelas</option>
                   <option value="guru">Guru</option>
                 </select>
@@ -1082,6 +1092,7 @@ export default function SettingsPage() {
                     id="usr-name"
                     type="text"
                     className="control-input"
+                    placeholder="Contoh: Admin Tata Usaha SMA"
                     value={userForm.data.name}
                     onChange={(e) => userForm.setData('name', e.target.value)}
                     required
@@ -1096,7 +1107,7 @@ export default function SettingsPage() {
                   id="usr-username"
                   type="text"
                   className="control-input mono"
-                  placeholder={userNeedsTeacher ? 'Terisi otomatis dari PegID guru' : 'Contoh: 50202062186002'}
+                  placeholder={userNeedsTeacher ? 'Terisi otomatis dari NIP / NUPTK guru' : 'Contoh: admin.sma'}
                   value={userForm.data.username}
                   onChange={(e) => userForm.setData('username', e.target.value)}
                   readOnly={userNeedsTeacher}
@@ -1122,6 +1133,7 @@ export default function SettingsPage() {
                     id="usr-pass"
                     type="password"
                     className="control-input"
+                    placeholder={editingUser ? 'Kosongkan jika tidak diubah' : 'Minimal 6 karakter'}
                     value={userForm.data.password}
                     onChange={(e) => userForm.setData('password', e.target.value)}
                     required={!editingUser}
@@ -1137,7 +1149,7 @@ export default function SettingsPage() {
                     id="usr-pin"
                     type="password"
                     className="control-input mono"
-                    placeholder="4–16 karakter"
+                    placeholder="Opsional, 4–16 digit"
                     value={userForm.data.kiosk_pin}
                     onChange={(e) => userForm.setData('kiosk_pin', e.target.value)}
                     minLength={4}
@@ -1216,6 +1228,7 @@ export default function SettingsPage() {
                   min={0}
                   max={120}
                   className="control-input num"
+                  placeholder="Contoh: 15"
                   value={ruleForm.data.late_tolerance_minutes}
                   onChange={(e) => ruleForm.setData('late_tolerance_minutes', Number(e.target.value))}
                 />
@@ -1285,6 +1298,7 @@ export default function SettingsPage() {
                       min={1}
                       max={60}
                       className="control-input num"
+                      placeholder="Contoh: 5"
                       value={operationalForm.data.scan_cooldown_minutes}
                       onChange={(e) => operationalForm.setData('scan_cooldown_minutes', Number(e.target.value))}
                     />
@@ -1344,6 +1358,7 @@ export default function SettingsPage() {
                   id="ay-name"
                   type="text"
                   className="control-input num"
+                  placeholder="Contoh: 2026/2027"
                   value={yearForm.data.name}
                   onChange={(e) => yearForm.setData('name', e.target.value)}
                   required

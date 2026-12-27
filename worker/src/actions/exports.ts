@@ -1,14 +1,28 @@
 import { getSetting, HttpError, requireUser, withCookies, type Ctx } from '../context';
-import { selectAll } from '../db';
-import { buildDailyExportDataset, buildMonthlyMatrix, holidaysInRange, principalTitle, teacherMonthlyDataset, teacherMonthlyPages } from '../export/datasets';
+import { chunk, selectAll } from '../db';
+import {
+  buildDailyExportDataset,
+  buildMonthlyMatrix,
+  buildMonthlyMatrixTable,
+  holidaysInRange,
+  principalTitle,
+  teacherMonthlyDataset,
+  teacherMonthlyPages,
+} from '../export/datasets';
 import { LOGO_BUCKET, downloadLogo, resolveLogoDataUri } from '../export/logo';
-import { drawAttendanceReportPdf, drawQrCardsPdf, type QrCardItem } from '../export/pdf';
+import {
+  drawAttendanceReportPdf,
+  drawCalendarYearPdf,
+  drawQrCardsPdf,
+  type QrCardItem,
+} from '../export/pdf';
 import type { DocumentPage, ExportPayload } from '../export/types';
 import { buildAttendanceXlsx, buildImportTemplateXlsx } from '../export/xlsx';
+import { findHolidaysInRange } from '../holiday';
 import { resolveGuruTeacher } from '../pages/guru';
-import type { ClassWithTeacher } from '../pages/shared';
+import { operationalDays, type ClassWithTeacher } from '../pages/shared';
 import { formatDateId, formatMonthId, monthRange, nowInTz, printedAtLabel, sanitizeDate, sanitizeMonth } from '../time';
-import type { AttendanceRow, StudentRow, TeacherRow } from '../types';
+import type { AttendanceRow, CalendarEventRow, HolidayRow, StudentRow, TeacherRow } from '../types';
 
 type ExportData = Omit<
   ExportPayload,
@@ -152,58 +166,18 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
   const format: 'pdf' | 'xlsx' = sp.get('format') === 'pdf' ? 'pdf' : 'xlsx';
   const target: 'teacher' | 'student' = sp.get('target') === 'teacher' ? 'teacher' : 'student';
   const entityId = Number.parseInt(sp.get('entity_id') ?? '0', 10) || 0;
+  const matrixMode = sp.get('mode') === 'matrix';
   const month = sanitizeMonth(sp.get('month'), local.date.slice(0, 7));
 
-  const allTeachersPdf = target === 'teacher' && format === 'pdf';
-  if (entityId <= 0 && !allTeachersPdf) throw new HttpError(404, 'Data tidak ditemukan.');
-
-  interface EntityInfo {
-    id: number;
-    name: string;
-    nip: string | null;
-    nisn: string | null;
-    className: string | null;
-  }
-  let entity: EntityInfo | null = null;
-
-  if (user.role === 'wali_kelas') {
-    if (target === 'teacher') throw new HttpError(403, 'Wali kelas tidak dapat mengunduh rekap guru.');
-    const { data, error } = await ctx.db
-      .from('students')
-      .select('*, classes!class_id(name)')
-      .eq('id', entityId)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) throw new HttpError(404, 'Data tidak ditemukan.');
-    const row = data as StudentRow & { classes?: { name: string } | { name: string }[] | null };
-    if (!user.homeroomClassIds.includes(Number(row.class_id))) {
-      throw new HttpError(403, 'Siswa di luar perwalian Anda.');
-    }
-    entity = { id: Number(row.id), name: row.name, nip: null, nisn: row.nisn ?? null, className: embeddedClassName(row) };
-  } else if (!allTeachersPdf) {
-    if (target === 'teacher') {
-      const { data, error } = await ctx.db.from('teachers').select('*').eq('id', entityId).maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) throw new HttpError(404, 'Data tidak ditemukan.');
-      const t = data as TeacherRow;
-      entity = { id: Number(t.id), name: t.name, nip: t.nip ?? null, nisn: null, className: null };
-    } else {
-      const { data, error } = await ctx.db
-        .from('students')
-        .select('*, classes!class_id(name)')
-        .eq('id', entityId)
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) throw new HttpError(404, 'Data tidak ditemukan.');
-      const row = data as StudentRow & { classes?: { name: string } | { name: string }[] | null };
-      entity = { id: Number(row.id), name: row.name, nip: null, nisn: row.nisn ?? null, className: embeddedClassName(row) };
-    }
+  if (user.role === 'wali_kelas' && target === 'teacher') {
+    throw new HttpError(403, 'Wali kelas tidak dapat mengunduh rekap guru.');
   }
 
   const periodLabel = `Bulan: ${formatMonthId(month)}`;
+  const allTeachersDailyPdf = target === 'teacher' && format === 'pdf' && entityId <= 0 && !matrixMode;
 
-  // Rekap bulanan semua guru aktif: satu halaman per guru.
-  if (allTeachersPdf && user.role !== 'wali_kelas') {
+  // Rekap harian bulanan semua guru aktif: satu halaman per guru.
+  if (allTeachersDailyPdf) {
     const pages = await teacherMonthlyPages(ctx, month);
     const documentPages: DocumentPage[] =
       pages.length > 0
@@ -236,15 +210,153 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
     });
   }
 
-  const current = entity as EntityInfo;
   const { start, end } = monthRange(month);
   const holidayDates = await holidaysInRange(ctx, start, end);
+
+  // Matriks multi-baris untuk siswa (per kelas / semua kelas) atau semua guru.
+  if (entityId <= 0) {
+    const entities: Array<{ id: number; name: string; nisn?: string | null }> = [];
+    let targetLabel = 'Semua Guru';
+    let homeroomSignatory: ExportData['homeroomSignatory'] = null;
+
+    if (target === 'teacher') {
+      const teacherRows = await selectAll<TeacherRow>(() =>
+        ctx.db.from('teachers').select('*').eq('is_active', true).order('name').order('id') as never,
+      );
+      for (const t of teacherRows) {
+        entities.push({ id: Number(t.id), name: t.name });
+      }
+    } else {
+      const rawClass = sp.get('class_id');
+      let classId: number | null = rawClass && rawClass !== 'all' ? Math.trunc(Number(rawClass)) : null;
+      if (classId !== null && (!Number.isFinite(classId) || classId <= 0)) classId = null;
+
+      if (user.role === 'wali_kelas') {
+        const allowed = user.homeroomClassIds;
+        if (classId && !allowed.includes(classId)) throw new HttpError(403, 'Kelas di luar perwalian Anda.');
+        if (!classId && allowed.length === 1) classId = allowed[0];
+      }
+
+      let schoolClass: ClassWithTeacher | null = null;
+      if (classId) {
+        const { data, error } = await ctx.db
+          .from('classes')
+          .select('*, teachers!homeroom_teacher_id(name, nip)')
+          .eq('id', classId)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        schoolClass = (data as ClassWithTeacher | null) ?? null;
+      }
+
+      const studentRows = await selectAll<StudentRow>(() => {
+        let q = ctx.db.from('students').select('*').eq('is_active', true).order('name').order('id');
+        if (classId) q = q.eq('class_id', classId);
+        else if (user.role === 'wali_kelas') {
+          q = user.homeroomClassIds.length ? q.in('class_id', user.homeroomClassIds) : q.eq('class_id', -1);
+        }
+        return q as never;
+      });
+      for (const s of studentRows) {
+        entities.push({ id: Number(s.id), name: s.name, nisn: s.nisn ?? null });
+      }
+
+      const classLabel = schoolClass?.name ?? 'Semua Kelas';
+      targetLabel = `Siswa (${classLabel})`;
+      if (schoolClass) {
+        const wali = embeddedTeacher(schoolClass);
+        homeroomSignatory = {
+          className: schoolClass.name,
+          name: wali?.name || '........................',
+          nip: wali?.nip || '',
+        };
+      }
+    }
+
+    const recordsByEntity = new Map<number, Map<string, AttendanceRow>>();
+    for (const part of chunk(entities.map((e) => e.id), 100)) {
+      const rows = await selectAll<AttendanceRow>(() =>
+        ctx.db
+          .from('attendances')
+          .select('*')
+          .eq('attendable_type', target)
+          .in('attendable_id', part)
+          .gte('date', start)
+          .lte('date', end)
+          .order('id') as never,
+      );
+      for (const rec of rows) {
+        const eid = Number(rec.attendable_id);
+        let map = recordsByEntity.get(eid);
+        if (!map) {
+          map = new Map<string, AttendanceRow>();
+          recordsByEntity.set(eid, map);
+        }
+        map.set(String(rec.date).slice(0, 10), rec);
+      }
+    }
+
+    const table = buildMonthlyMatrixTable({
+      setting,
+      target,
+      entities,
+      month,
+      recordsByEntity,
+      holidayDates,
+    });
+
+    return sendExport(ctx, format, `presensiqr-matriks-${target}-${month}-${localStamp(local)}`, {
+      title: 'Matriks Kehadiran Bulanan',
+      periodLabel,
+      targetLabel,
+      headers: table.headers,
+      rows: table.rows,
+      summaryRow: table.summaryRow,
+      summaryNote: null,
+      centerCols: [],
+      rightCols: [table.headers.length - 1],
+      homeroomSignatory,
+      matrix: true,
+      legend: table.legend,
+      offDayCols: table.offDayCols,
+    });
+  }
+
+  interface EntityInfo {
+    id: number;
+    name: string;
+    nip: string | null;
+    nisn: string | null;
+    className: string | null;
+  }
+  let entity: EntityInfo;
+
+  if (target === 'teacher') {
+    const { data, error } = await ctx.db.from('teachers').select('*').eq('id', entityId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new HttpError(404, 'Data tidak ditemukan.');
+    const t = data as TeacherRow;
+    entity = { id: Number(t.id), name: t.name, nip: t.nip ?? null, nisn: null, className: null };
+  } else {
+    const { data, error } = await ctx.db
+      .from('students')
+      .select('*, classes!class_id(name)')
+      .eq('id', entityId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new HttpError(404, 'Data tidak ditemukan.');
+    const row = data as StudentRow & { classes?: { name: string } | { name: string }[] | null };
+    if (user.role === 'wali_kelas' && !user.homeroomClassIds.includes(Number(row.class_id))) {
+      throw new HttpError(403, 'Siswa di luar perwalian Anda.');
+    }
+    entity = { id: Number(row.id), name: row.name, nip: null, nisn: row.nisn ?? null, className: embeddedClassName(row) };
+  }
+
   const attendanceRows = await selectAll<AttendanceRow>(() =>
     ctx.db
       .from('attendances')
       .select('*')
       .eq('attendable_type', target)
-      .eq('attendable_id', current.id)
+      .eq('attendable_id', entity.id)
       .gte('date', start)
       .lte('date', end)
       .order('id') as never,
@@ -255,20 +367,20 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
   const matrix = buildMonthlyMatrix({
     setting,
     target,
-    entity: { id: current.id, name: current.name, nisn: current.nisn },
+    entity: { id: entity.id, name: entity.name, nisn: entity.nisn },
     month,
     records,
     holidayDates,
   });
 
-  let targetLabel = current.name;
+  let targetLabel = entity.name;
   if (target === 'teacher') {
-    targetLabel += current.nip ? ` (PegID ${current.nip})` : '';
-  } else if (current.className) {
-    targetLabel += ` — ${current.className}`;
+    targetLabel += entity.nip ? ` (NIP ${entity.nip})` : '';
+  } else if (entity.className) {
+    targetLabel += ` — ${entity.className}`;
   }
 
-  return sendExport(ctx, format, `presensiqr-rekap-bulanan-${target}-${current.id}-${localStamp(local)}`, {
+  return sendExport(ctx, format, `presensiqr-matriks-${target}-${entity.id}-${localStamp(local)}`, {
     title: 'Matriks Kehadiran Bulanan',
     periodLabel,
     targetLabel,
@@ -364,6 +476,118 @@ export async function cardsPdfAction(ctx: Ctx): Promise<Response> {
   const logo = await resolveLogoDataUri(ctx, setting);
   const bytes = drawQrCardsPdf(setting, logo, cards);
   return fileResponse(ctx, bytes, PDF_MIME, `kartu-qr-${target}.pdf`);
+}
+
+const CALENDAR_CATEGORY_LABELS: Record<string, string> = {
+  semester: 'Awal Semester',
+  mpls: 'MPLS',
+  asesmen: 'ASAS / ASAT',
+  ujian: 'Ujian Sekolah',
+  rapor: 'Rapor',
+  kegiatan: 'Kegiatan Pendidikan',
+};
+
+/** GET /calendar/export — unduh PDF kalender tahunan atau daftar agenda & hari libur. */
+export async function calendarExportAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin', 'kepala_madrasah', 'guru', 'wali_kelas', 'piket'], {
+    allowStudentPicket: false,
+  });
+  const setting = await getSetting(ctx);
+  const now = new Date();
+  const tz = setting.timezone || 'Asia/Jakarta';
+  const local = nowInTz(tz, now);
+  const defaultYear = Number(local.date.slice(0, 4)) || now.getFullYear();
+
+  const rawYear = Number(ctx.url.searchParams.get('year'));
+  const year = Number.isInteger(rawYear) && rawYear >= 1970 && rawYear <= 2100 ? rawYear : defaultYear;
+  const exportType: 'calendar' | 'agenda' = ctx.url.searchParams.get('type') === 'agenda' ? 'agenda' : 'calendar';
+
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+
+  const [allHolidays, allEvents, logo] = await Promise.all([
+    findHolidaysInRange(ctx.db, yearStart, yearEnd),
+    selectAll<CalendarEventRow>(() =>
+      ctx.db.from('calendar_events').select('*').lte('start_date', yearEnd).order('start_date').order('id') as never,
+    ),
+    resolveLogoDataUri(ctx, setting),
+  ]);
+
+  const events = allEvents.filter((ev) => {
+    const end = ev.end_date && ev.end_date >= ev.start_date ? ev.end_date : ev.start_date;
+    return end >= yearStart;
+  });
+
+  if (exportType === 'calendar') {
+    const bytes = drawCalendarYearPdf({
+      year,
+      setting,
+      logo,
+      holidays: allHolidays,
+      events,
+      operationalDays: operationalDays(setting),
+      printedAt: printedAtLabel(now, tz),
+    });
+    return fileResponse(ctx, bytes, PDF_MIME, `kalender-pendidikan-${year}.pdf`);
+  }
+
+  interface AgendaExportItem {
+    startDate: string;
+    endDate: string;
+    kind: string;
+    title: string;
+    description: string;
+  }
+
+  const items: AgendaExportItem[] = [
+    ...allHolidays.map((h: HolidayRow) => ({
+      startDate: h.date,
+      endDate: h.end_date && h.end_date >= h.date ? h.end_date : h.date,
+      kind: h.is_national ? 'Libur Nasional' : 'Libur Sekolah',
+      title: h.name,
+      description: h.description ?? '',
+    })),
+    ...events.map((ev) => ({
+      startDate: ev.start_date,
+      endDate: ev.end_date && ev.end_date >= ev.start_date ? ev.end_date : ev.start_date,
+      kind: CALENDAR_CATEGORY_LABELS[ev.category] ?? 'Agenda',
+      title: ev.title,
+      description: ev.description ?? '',
+    })),
+  ].sort(
+    (a, b) =>
+      a.startDate.localeCompare(b.startDate) ||
+      a.endDate.localeCompare(b.endDate) ||
+      a.title.localeCompare(b.title, 'id'),
+  );
+
+  const rows: (string | number)[][] = items.map((item, idx) => {
+    const dateRange =
+      item.endDate && item.endDate !== item.startDate
+        ? `${formatDateId(item.startDate, true)} s.d. ${formatDateId(item.endDate, true)}`
+        : formatDateId(item.startDate, true);
+    return [idx + 1, dateRange, item.kind, item.title, item.description || '-'];
+  });
+
+  const payload: ExportPayload = {
+    setting,
+    logo,
+    format: 'pdf',
+    baseFilename: `agenda-kalender-${year}`,
+    title: 'DAFTAR AGENDA PENDIDIKAN & HARI LIBUR',
+    periodLabel: `Tahun ${year}`,
+    targetLabel: `Kalender Pendidikan (${allHolidays.length} Hari Libur, ${events.length} Agenda)`,
+    printedAt: printedAtLabel(now, tz),
+    signedDate: formatDateId(local.date),
+    principalTitle: principalTitle(setting),
+    headers: ['No', 'Tanggal', 'Kategori', 'Nama Agenda / Libur', 'Keterangan'],
+    rows,
+    centerCols: [0],
+    summaryNote: `Total tahun ${year}: ${items.length} entri (${allHolidays.length} hari libur · ${events.length} agenda kalender pendidikan).`,
+  };
+
+  const bytes = drawAttendanceReportPdf(payload);
+  return fileResponse(ctx, bytes, PDF_MIME, `agenda-kalender-${year}.pdf`);
 }
 
 /** GET /school-logo — layani logo sekolah dari Supabase Storage (publik). */

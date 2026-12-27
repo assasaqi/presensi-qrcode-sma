@@ -199,7 +199,7 @@ export async function buildDailyExportDataset(ctx: Ctx, target: 'teacher' | 'stu
   const headers =
     target === 'teacher'
       ? ['No', 'Nama Guru', 'Jabatan', 'Masuk', 'Pulang', 'Status', 'Catatan']
-      : ['No', 'Nama Siswa', 'NISN', 'L/P', 'Kelas', 'Masuk', 'Pulang', 'Status', 'Catatan'];
+      : ['No', 'Nama Siswa', 'NISN', 'Jenis Kelamin', 'Kelas', 'Masuk', 'Pulang', 'Status', 'Catatan'];
 
   const counts: Record<string, number> = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0, belum: 0 };
   const rows: (string | number)[][] = [];
@@ -272,9 +272,26 @@ export interface MonthlyMatrixResult {
   legend: string;
 }
 
-/** Susun dataset matriks bulanan untuk satu entitas. */
-export function buildMonthlyMatrix(input: MonthlyExportInput): MonthlyMatrixResult {
-  const { target, entity, month, records, holidayDates } = input;
+export interface MonthlyMatrixTableInput {
+  setting: SchoolSettingRow;
+  target: 'teacher' | 'student';
+  entities: Array<{ id: number; name: string; nisn?: string | null }>;
+  month: string;
+  recordsByEntity: Map<number, Map<string, AttendanceRow>>;
+  holidayDates: Set<string>;
+}
+
+export interface MonthlyMatrixTableResult {
+  headers: string[];
+  rows: (string | number)[][];
+  summaryRow: (string | number)[];
+  offDayCols: number[];
+  legend: string;
+}
+
+/** Susun dataset matriks bulanan untuk satu atau banyak entitas. */
+export function buildMonthlyMatrixTable(input: MonthlyMatrixTableInput): MonthlyMatrixTableResult {
+  const { target, entities, month, recordsByEntity, holidayDates } = input;
   const [year, mon] = month.split('-').map(Number);
   const totalDays = daysInMonth(year, mon);
   const opDays = operationalDays(input.setting);
@@ -291,30 +308,63 @@ export function buildMonthlyMatrix(input: MonthlyExportInput): MonthlyMatrixResu
   if (target === 'teacher') headers.push('H', 'T', 'S', 'I', 'D', 'A', '%');
   else headers.push('H', 'T', 'S', 'I', 'A', '%');
 
-  const row: (string | number)[] = [1, entity.name];
-  if (target === 'student') row.push(entity.nisn || '-');
-  const counts: Record<string, number> = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0 };
-  for (let d = 1; d <= totalDays; d++) {
-    const dayDate = dateStr(year, mon, d);
-    const st = records.get(dayDate)?.status;
-    if (st && st in counts) counts[st]++;
-    const isOff = isNonWorkingDay(dayDate, holidayDates, opDays);
-    row.push(matrixCode(st, isOff));
-  }
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  const present = counts.hadir + counts.terlambat + counts.dinas;
-  const pct = total > 0 ? `${Math.round((present / total) * 1000) / 10}%` : '0%';
+  const totals: Record<string, number> = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0 };
+  const rows: (string | number)[][] = entities.map((entity, idx) => {
+    const records = recordsByEntity.get(entity.id) ?? new Map<string, AttendanceRow>();
+    const row: (string | number)[] = [idx + 1, entity.name];
+    if (target === 'student') row.push(entity.nisn || '-');
 
-  if (target === 'teacher') row.push(counts.hadir, counts.terlambat, counts.sakit, counts.izin, counts.dinas, counts.alpa, pct);
-  else row.push(counts.hadir, counts.terlambat, counts.sakit, counts.izin, counts.alpa, pct);
+    const counts: Record<string, number> = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0 };
+    for (let d = 1; d <= totalDays; d++) {
+      const dayDate = dateStr(year, mon, d);
+      const st = records.get(dayDate)?.status;
+      if (st && st in counts) {
+        counts[st]++;
+        totals[st]++;
+      }
+      const isOff = isNonWorkingDay(dayDate, holidayDates, opDays);
+      row.push(matrixCode(st, isOff));
+    }
+
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const present = counts.hadir + counts.terlambat + counts.dinas;
+    const pct = total > 0 ? `${Math.round((present / total) * 1000) / 10}%` : '0%';
+
+    if (target === 'teacher') row.push(counts.hadir, counts.terlambat, counts.sakit, counts.izin, counts.dinas, counts.alpa, pct);
+    else row.push(counts.hadir, counts.terlambat, counts.sakit, counts.izin, counts.alpa, pct);
+    return row;
+  });
+
+  const grandTotal = Object.values(totals).reduce((a, b) => a + b, 0);
+  const grandPresent = totals.hadir + totals.terlambat + totals.dinas;
+  const grandPct = grandTotal > 0 ? `${Math.round((grandPresent / grandTotal) * 1000) / 10}%` : '0%';
 
   const summaryLead = new Array(leading).fill('');
   summaryLead[1] = 'Total';
   const summaryRow: (string | number)[] = [...summaryLead, ...new Array(totalDays).fill('')];
-  if (target === 'teacher') summaryRow.push(counts.hadir, counts.terlambat, counts.sakit, counts.izin, counts.dinas, counts.alpa, pct);
-  else summaryRow.push(counts.hadir, counts.terlambat, counts.sakit, counts.izin, counts.alpa, pct);
+  if (target === 'teacher') summaryRow.push(totals.hadir, totals.terlambat, totals.sakit, totals.izin, totals.dinas, totals.alpa, grandPct);
+  else summaryRow.push(totals.hadir, totals.terlambat, totals.sakit, totals.izin, totals.alpa, grandPct);
 
-  return { headers, row, summaryRow, offDayCols, legend: matrixLegend(target === 'teacher') };
+  return { headers, rows, summaryRow, offDayCols, legend: matrixLegend(target === 'teacher') };
+}
+
+/** Susun dataset matriks bulanan untuk satu entitas. */
+export function buildMonthlyMatrix(input: MonthlyExportInput): MonthlyMatrixResult {
+  const table = buildMonthlyMatrixTable({
+    setting: input.setting,
+    target: input.target,
+    entities: [input.entity],
+    month: input.month,
+    recordsByEntity: new Map([[input.entity.id, input.records]]),
+    holidayDates: input.holidayDates,
+  });
+  return {
+    headers: table.headers,
+    row: table.rows[0] ?? [],
+    summaryRow: table.summaryRow,
+    offDayCols: table.offDayCols,
+    legend: table.legend,
+  };
 }
 
 export async function holidaysInRange(ctx: Ctx, start: string, end: string): Promise<Set<string>> {

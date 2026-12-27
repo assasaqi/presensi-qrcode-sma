@@ -35,8 +35,9 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
  */
 export async function downloadQrCardImage(input: QrCardRenderInput): Promise<void> {
   const format = input.format === 'png' ? 'png' : 'jpeg';
+  // Rasio KTP ID-1 portrait (53.98 x 85.60 mm)
   const width = 640;
-  const height = 840;
+  const height = 1015;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -47,23 +48,23 @@ export async function downloadQrCardImage(input: QrCardRenderInput): Promise<voi
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
 
-  // Header hijau madrasah
-  ctx.fillStyle = '#1b5e20';
-  ctx.fillRect(0, 0, width, 128);
+  // Header Royal Deep Blue (#001b7f) selaras tema web app
+  ctx.fillStyle = '#001b7f';
+  ctx.fillRect(0, 0, width, 140);
 
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
-  ctx.fillText(input.schoolName || 'PresensiQR', width / 2, 54);
+  ctx.fillText(input.schoolName || 'PresensiQR', width / 2, 58);
   ctx.font = '500 18px system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = '#dcfce7';
-  ctx.fillText(input.title, width / 2, 92);
+  ctx.fillStyle = '#9dd5fa';
+  ctx.fillText(input.title, width / 2, 98);
 
-  // Frame QR
-  const qrSize = 360;
+  // Frame QR di tengah kartu
+  const qrSize = 376;
   const qrX = (width - qrSize) / 2;
-  const qrY = 172;
-  ctx.strokeStyle = '#d1d5db';
+  const qrY = 204;
+  ctx.strokeStyle = '#c2dff9';
   ctx.lineWidth = 2;
   ctx.strokeRect(qrX - 18, qrY - 18, qrSize + 36, qrSize + 36);
 
@@ -71,30 +72,30 @@ export async function downloadQrCardImage(input: QrCardRenderInput): Promise<voi
   await QRCode.toCanvas(qrCanvas, input.qrToken, {
     width: qrSize,
     margin: 1,
-    color: { dark: '#111827', light: '#ffffff' },
+    color: { dark: '#00041c', light: '#ffffff' },
   });
   ctx.drawImage(qrCanvas, qrX, qrY);
 
   // Identitas
-  ctx.fillStyle = '#111827';
+  ctx.fillStyle = '#00041c';
   ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
   const nameLines = wrapText(ctx, input.name, width - 80).slice(0, 2);
-  let y = 592;
+  let y = 668;
   for (const line of nameLines) {
     ctx.fillText(line, width / 2, y);
-    y += 36;
+    y += 38;
   }
 
-  ctx.fillStyle = '#374151';
+  ctx.fillStyle = '#001b7f';
   ctx.font = '500 20px system-ui, -apple-system, sans-serif';
-  ctx.fillText(input.subtitle, width / 2, y + 10);
+  ctx.fillText(input.subtitle, width / 2, y + 14);
 
-  ctx.fillStyle = '#6b7280';
+  ctx.fillStyle = '#334e8c';
   ctx.font = '18px ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText(input.metaLabel, width / 2, y + 46);
+  ctx.fillText(input.metaLabel, width / 2, y + 52);
 
   // Footer
-  ctx.fillStyle = '#9ca3af';
+  ctx.fillStyle = '#6b84b8';
   ctx.font = '15px system-ui, -apple-system, sans-serif';
   ctx.fillText('Pindai kartu ini di perangkat PresensiQR', width / 2, height - 34);
 

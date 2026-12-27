@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "presensiqr",
+  "name": "presensiqr-sma",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -13,6 +13,7 @@
       "/up",
       "/school-logo",
       "/import-template/*",
+      "/calendar/export",
       "/guru/export",
       "/reports/export",
       "/reports/monthly/export",
@@ -24,7 +25,7 @@
   },
   "routes": [
     {
-      "pattern": "presensi.rdmlomboktengah.my.id",
+      "pattern": "presensi-sma.rdmlomboktengah.my.id",
       "custom_domain": true
     }
   ]

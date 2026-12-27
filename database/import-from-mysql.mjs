@@ -28,7 +28,7 @@ const PG = {
   port: Number(process.env.PGPORT || 5432),
   user: process.env.PGUSER || 'postgres',
   password: process.env.PGPASSWORD || 'root',
-  database: process.env.PGDATABASE || 'presensiqr',
+  database: process.env.PGDATABASE || 'presensiqr_sma',
 };
 
 const LARAVEL_ROOT = process.env.LARAVEL_ROOT || 'C:/Users/rasma/Downloads/Code/absen-qrcode';

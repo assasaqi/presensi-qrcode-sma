@@ -129,15 +129,17 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
         if (error) throw new Error(error.message);
         if ((dup ?? []).length > 0) {
           skipped++;
-          failureReasons.push(`Baris ${rowIndex}: PegID ${col0} sudah terdaftar`);
+          failureReasons.push(`Baris ${rowIndex}: NIP ${col0} sudah terdaftar`);
           continue;
         }
       }
       const position = String(cells[2] ?? '').trim() || 'Guru';
       const phone = String(cells[3] ?? '').trim() || null;
+      const nuptk = String(cells[4] ?? '').trim() || null;
       const qrToken = await generateUniqueQrToken(ctx, 'teachers', 'TCH', generatedTokens);
       const { error } = await ctx.db.from('teachers').insert({
         nip: col0 === '' ? null : col0,
+        nuptk,
         name: col1,
         position,
         phone,
@@ -149,7 +151,7 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
       if (error) {
         if ((error as { code?: string }).code === '23505') {
           skipped++;
-          failureReasons.push(`Baris ${rowIndex}: PegID ${col0} sudah terdaftar`);
+          failureReasons.push(`Baris ${rowIndex}: NIP ${col0} sudah terdaftar`);
           continue;
         }
         throw new Error(error.message);

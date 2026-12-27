@@ -55,14 +55,14 @@ export default function GuruCardPage() {
 
         <section className="panel-table" aria-label="Kartu QR Saya">
           <div className="panel-table-card-body guru-card-preview">
-            <div className="qr-id-card" style={{ maxInlineSize: '21rem', inlineSize: '100%', marginInline: 'auto' }}>
+            <div className="qr-id-card">
               <div className="qr-id-card-banner">
                 <span>{schoolSetting?.name ?? 'PresensiQR'}</span>
                 <span>KARTU GURU</span>
               </div>
               <div className="qr-id-card-body">
                 <div className="qr-id-card-qr">
-                  <QrCodeImage value={teacher.qrToken} size={180} label={`QR ${teacher.name}`} />
+                  <QrCodeImage value={teacher.qrToken} size={128} label={`QR ${teacher.name}`} />
                 </div>
                 <div className="qr-id-card-meta">
                   <div className="qr-id-card-name">{teacher.name}</div>

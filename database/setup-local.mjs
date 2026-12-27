@@ -18,13 +18,14 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCHEMA = resolve(HERE, 'schema.sql');
+const CALENDAR_SEED = resolve(HERE, 'calendar-seed.sql');
 
 const DB = {
   host: process.env.PGHOST || '127.0.0.1',
   port: process.env.PGPORT || '5432',
   user: process.env.PGUSER || 'postgres',
   password: process.env.PGPASSWORD || 'root',
-  database: process.env.PGDATABASE || 'presensiqr',
+  database: process.env.PGDATABASE || 'presensiqr_sma',
 };
 
 if (!/^[A-Za-z0-9_]+$/.test(DB.database)) {
@@ -172,7 +173,10 @@ where not exists (select 1 from public.users where role = 'admin')
 function seed() {
   const hadAdmin = queryScalar(DB.database, "select count(*) from public.users where role = 'admin'") !== '0';
   psql(DB.database, [], seedSql());
-  console.log('✓ Data awal diterapkan (idempotent).');
+  if (existsSync(CALENDAR_SEED)) {
+    psql(DB.database, ['-f', CALENDAR_SEED]);
+  }
+  console.log('✓ Data awal & kalender pendidikan diterapkan (idempotent).');
 
   const summary = queryScalar(
     DB.database,
@@ -180,7 +184,9 @@ function seed() {
        'settings', (select count(*) from public.school_settings),
        'academic_years', (select count(*) from public.academic_years),
        'rules', (select count(*) from public.attendance_rules),
-       'users', (select count(*) from public.users)
+       'users', (select count(*) from public.users),
+       'calendar_events', (select count(*) from public.calendar_events),
+       'holidays', (select count(*) from public.holidays)
      )`,
   );
   console.log('  Ringkasan:', summary);

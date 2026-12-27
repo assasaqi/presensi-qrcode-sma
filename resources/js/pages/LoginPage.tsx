@@ -32,6 +32,8 @@ declare global {
 export default function LoginPage() {
   const { props } = usePage<SharedPageProps>();
   const appVersion = props.appRelease?.version;
+  const schoolLogoUrl = props.schoolSetting?.logoUrl ?? null;
+  const schoolName = props.schoolSetting?.name?.trim() || 'Lembaga';
   const turnstileEnabled = Boolean(props.schoolSetting?.recaptchaActive);
   const turnstileSiteKey = props.schoolSetting?.recaptchaSiteKey ?? '';
 
@@ -150,6 +152,13 @@ export default function LoginPage() {
               width={512}
               height={512}
             />
+            {schoolLogoUrl && (
+              <img
+                src={schoolLogoUrl}
+                alt={`Logo ${schoolName}`}
+                className="login-school-logo"
+              />
+            )}
           </div>
 
           <h1 className="login-hero-title">Masuk</h1>
@@ -162,7 +171,7 @@ export default function LoginPage() {
               id="login-username"
               type="text"
               className="control-input"
-              placeholder="Masukkan PegID atau nama pengguna"
+              placeholder="Masukkan NIP / NUPTK atau nama pengguna"
               value={data.username}
               onChange={(e) => setData('username', e.target.value)}
               autoComplete="username"

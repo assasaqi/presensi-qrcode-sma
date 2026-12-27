@@ -22,7 +22,7 @@ const DB = {
   port: Number(process.env.PGPORT || 5432),
   user: process.env.PGUSER || 'postgres',
   password: process.env.PGPASSWORD || 'root',
-  database: process.env.PGDATABASE || 'presensiqr',
+  database: process.env.PGDATABASE || 'presensiqr_sma',
 };
 
 // Header keamanan untuk semua respons server lokal (HTML, aset, API).

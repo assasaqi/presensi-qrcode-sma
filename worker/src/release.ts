@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.2.0',
-  releasedAt: '26 Desember 2026',
+  version: '2.3.0',
+  releasedAt: '27 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Pembaruan Dashboard dengan ringkasan per peran (Guru/Siswa), kolom dapat diurutkan, dan tampilan kartu mobile',
-    'Desain & ukuran kartu QR PDF disamakan dengan JPG, token QR lebih ringkas, dan pemindaian Kiosk tanpa form manual',
-    'Jadwal piket guru mendukung banyak tugas/kegiatan sekaligus serta lebih dari satu jadwal per hari',
+    'Kartu QR berukuran statis standar KTP (53,98 × 85,60 mm) pada layar, pratinjau cetak, JPG, dan PDF',
+    'Fitur cetak PDF Kalender Pendidikan 12 bulan serta daftar Agenda & Hari Libur di halaman Kalender',
+    'Tombol aksi sejajar judul halaman, kolom Nama lebih lebar di semua tabel, dan menu sidebar lebih rapi',
   ],
 } as const;
 

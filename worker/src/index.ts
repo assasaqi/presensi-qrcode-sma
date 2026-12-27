@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { generateForDate } from './alpa';
 import {
+  calendarExportAction,
   dailyExportAction,
   guruExportAction,
   importTemplateAction,
@@ -143,6 +144,7 @@ function ctxFor(c: AppContext): Promise<Ctx> {
 const DYNAMIC_GET_PATHS = new Set<string>([
   '/up',
   '/school-logo',
+  '/calendar/export',
   '/guru/export',
   '/reports/export',
   '/reports/monthly/export',
@@ -422,6 +424,7 @@ app.all('/api/*', (c) => {
 // Ekspor & Fallback Inertia Legacy (SPA dilayani dari ASSETS)
 // =====================================================================
 
+app.get('/calendar/export', (c) => calendarExportAction(c.get('ctx')));
 app.get('/guru/export', (c) => guruExportAction(c.get('ctx')));
 app.get('/reports/export', (c) => dailyExportAction(c.get('ctx')));
 app.get('/reports/monthly/export', (c) => monthlyExportAction(c.get('ctx')));
