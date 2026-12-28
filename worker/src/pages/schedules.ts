@@ -1,9 +1,9 @@
 import { normalizeClass, parseJamSlots } from '../actions/schedules';
 import { activeAcademicYearId, activeAcademicYearRow, type Ctx } from '../context';
 import { selectAll } from '../db';
-import { serializeAcademicYear, serializeRule, teacherPositionLabel } from '../serialize';
+import { serializeAcademicYear, serializeRule, serializeSubject, teacherPositionLabel } from '../serialize';
 import { DAY_LABELS } from '../time';
-import type { AcademicYearRow, AttendanceRuleRow, TeacherRow, TeachingScheduleRow } from '../types';
+import type { AcademicYearRow, AttendanceRuleRow, SubjectRow, TeacherRow, TeachingScheduleRow } from '../types';
 import { baseProps } from './shared';
 
 interface ScheduleWithTeacher extends TeachingScheduleRow {
@@ -70,10 +70,13 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
     }
   }
 
-  const [base, rulesRes, yearsRes] = await Promise.all([
+  const [base, rulesRes, yearsRes, subjects] = await Promise.all([
     baseProps(ctx),
     ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
     ctx.db.from('academic_years').select('*').order('is_active', { ascending: false }).order('id', { ascending: false }),
+    selectAll<SubjectRow>(() =>
+      ctx.db.from('subjects').select('*').order('curriculum').order('group_name').order('name').order('id') as never,
+    ),
   ]);
   return {
     ...base,
@@ -88,6 +91,7 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
       isActive: Boolean(t.is_active),
     })),
     classes,
+    subjects: subjects.map(serializeSubject),
   };
 }
 
@@ -135,13 +139,14 @@ export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<stri
       {
         name: string;
         totalHours: number;
-        subjects: Map<string, { mapel: string; hours: number; days: string[] }>;
+        subjects: Map<string, { mapel: string; hours: number; days: string[]; daySlots: Map<number, Set<number>> }>;
       }
     >();
     const subjectKeys = new Set<string>();
 
     for (const row of rows) {
-      const hours = parseJamSlots(row.jam_ke).length;
+      const slotNumbers = parseJamSlots(row.jam_ke);
+      const hours = slotNumbers.length;
       const rawClass = String(row.kelas ?? '').trim();
       const className = rawClass !== '' ? rawClass : '-';
       const classKey = normalizeClass(className) || '-';
@@ -159,15 +164,21 @@ export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<stri
       subjectKeys.add(subjKey);
 
       if (!clsEntry.subjects.has(subjKey)) {
-        clsEntry.subjects.set(subjKey, { mapel, hours: 0, days: [] });
+        clsEntry.subjects.set(subjKey, { mapel, hours: 0, days: [], daySlots: new Map() });
       }
       const subjEntry = clsEntry.subjects.get(subjKey)!;
       clsEntry.totalHours += hours;
       subjEntry.hours += hours;
 
-      const dayLabel = DAY_LABELS[Number(row.day_of_week)];
+      const dayNum = Number(row.day_of_week);
+      const dayLabel = DAY_LABELS[dayNum];
       if (dayLabel && !subjEntry.days.includes(dayLabel)) {
         subjEntry.days.push(dayLabel);
+      }
+      if (Number.isInteger(dayNum) && dayNum >= 1 && dayNum <= 7 && slotNumbers.length > 0) {
+        if (!subjEntry.daySlots.has(dayNum)) subjEntry.daySlots.set(dayNum, new Set());
+        const set = subjEntry.daySlots.get(dayNum)!;
+        for (const s of slotNumbers) set.add(s);
       }
     }
 
@@ -176,9 +187,23 @@ export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<stri
       .map((cls) => ({
         name: cls.name,
         totalHours: cls.totalHours,
-        subjects: Array.from(cls.subjects.values()).sort((a, b) =>
-          a.mapel.localeCompare(b.mapel, 'id', { numeric: true }),
-        ),
+        subjects: Array.from(cls.subjects.values())
+          .sort((a, b) => a.mapel.localeCompare(b.mapel, 'id', { numeric: true }))
+          .map((subj) => {
+            const slots = Array.from(subj.daySlots.entries())
+              .sort((a, b) => a[0] - b[0])
+              .map(([dayNum, slotSet]) => {
+                const orderedSlots = Array.from(slotSet).sort((a, b) => a - b);
+                const label = orderedSlots.map((n) => `Jam ke-${n}`).join(', ');
+                return `${DAY_LABELS[dayNum] ?? `Hari ${dayNum}`}: ${label}`;
+              });
+            return {
+              mapel: subj.mapel,
+              hours: subj.hours,
+              days: subj.days,
+              slots,
+            };
+          }),
       }));
 
     const totalHours = classList.reduce((sum, c) => sum + c.totalHours, 0);

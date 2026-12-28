@@ -13,7 +13,7 @@ begin
     'school_settings', 'academic_years', 'teachers', 'users', 'classes',
     'students', 'attendance_rules', 'holidays', 'calendar_events',
     'attendances', 'attendance_logs', 'teaching_schedules',
-    'teacher_picket_schedules', 'sessions'
+    'teacher_picket_schedules', 'sessions', 'subjects'
   ]
   loop
     execute format('alter table public.%1$I enable row level security', t);
@@ -137,4 +137,49 @@ from (
 ) as v(start_date, end_date, name, description, is_national)
 where not exists (
   select 1 from public.holidays h where h.date = v.start_date::date
+);
+
+-- 6. Seed Mata Pelajaran Kurikulum Merdeka (16 mapel) & Kurikulum Berbasis Cinta (KBC) (18 mapel) (idempotent)
+insert into public.subjects (curriculum, name, group_name, major, jjm)
+select v.curriculum, v.name, v.group_name, v.major, v.jjm
+from (
+  values
+    ('Kurikulum Merdeka', 'Al-Qur''an Hadis', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Akidah Akhlak', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Fiqih', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'SKI', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Pendidikan Pancasila', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Indonesia', 'Umum', 'Semua', 5::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Arab', 'Wajib Bahasa', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Matematika', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'IPA', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'IPS', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Inggris', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'PJOK', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Informatika', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Seni Budaya', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Prakarya', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Al-Qur''an Hadis', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Akidah Akhlak', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Fiqih', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'SKI', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Pendidikan Pancasila', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Indonesia', 'Umum', 'Semua', 5::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Arab', 'Wajib Bahasa', 'Semua', 3::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Matematika', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'IPA', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'IPS', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Inggris', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'PJOK', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Informatika', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Seni Budaya', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Prakarya', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Koding & KA', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'BK', 'Layanan', 'Semua', 2::smallint)
+) as v(curriculum, name, group_name, major, jjm)
+where not exists (
+  select 1 from public.subjects s
+  where s.curriculum = v.curriculum and lower(s.name) = lower(v.name)
 );

@@ -1,10 +1,14 @@
-import { activeAcademicYearId, HttpError, requireUser, type Ctx } from '../context';
+import { activeAcademicYearId, getSetting, HttpError, requireUser, type Ctx } from '../context';
+import { selectAll } from '../db';
+import { serializeSchoolSetting, serializeSubject, teacherPositionLabel } from '../serialize';
 import { DAY_LABELS } from '../time';
-import type { TeachingScheduleRow } from '../types';
+import type { AttendanceRuleRow, SubjectRow, TeacherRow, TeachingScheduleRow } from '../types';
 import { arrayValue, failure, intOrNull, readBody, text, type Data } from '../validate';
 import { flashSuccess } from './respond';
+import { generateTeachingSchedules } from './scheduleGenerator';
 
-const JAM_KE_OPTIONS = ['Jam ke-1', 'Jam ke-2', 'Jam ke-3', 'Jam ke-4', 'Jam ke-5', 'Jam ke-6', 'Jam ke-7', 'Jam ke-8'];
+const MAX_JAM_SLOTS = 12;
+const JAM_KE_OPTIONS = Array.from({ length: MAX_JAM_SLOTS }, (_, idx) => `Jam ke-${idx + 1}`);
 
 interface ScheduleInput {
   teacherId: number;
@@ -54,8 +58,8 @@ async function validateScheduleInput(ctx: Ctx, data: Data): Promise<ScheduleInpu
     errors.jam_ke = 'Pilih minimal 1 jam pelajaran.';
   } else if (jamRaw.length === 0) {
     errors.jam_ke = 'Pilih minimal 1 jam pelajaran.';
-  } else if (jamRaw.length > 8) {
-    errors.jam_ke = 'Maksimal 8 jam pelajaran dapat dipilih.';
+  } else if (jamRaw.length > MAX_JAM_SLOTS) {
+    errors.jam_ke = `Maksimal ${MAX_JAM_SLOTS} jam pelajaran dapat dipilih.`;
   } else {
     for (const item of jamRaw) {
       if (typeof item !== 'string' || !JAM_KE_OPTIONS.includes(item)) {
@@ -207,4 +211,154 @@ export async function destroyScheduleAction(ctx: Ctx, scheduleId: number): Promi
   const { error } = await ctx.db.from('teaching_schedules').delete().eq('id', scheduleId);
   if (error) throw new Error(error.message);
   return flashSuccess(ctx, 'Jadwal mengajar berhasil dihapus.');
+}
+
+/** POST /teaching-schedules/generate */
+export async function generateScheduleAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin'], true);
+  const { data } = await readBody(ctx);
+  const curriculum = text(data, 'curriculum');
+  const rawMode = text(data, 'mode');
+  const mode: 'replace' | 'fill_empty' = rawMode === 'fill_empty' ? 'fill_empty' : 'replace';
+
+  const errors: Record<string, string> = {};
+  if (curriculum === '') errors.curriculum = 'Kurikulum wajib dipilih.';
+  if (rawMode !== '' && rawMode !== 'replace' && rawMode !== 'fill_empty') {
+    errors.mode = 'Metode penyusunan jadwal tidak valid.';
+  }
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const yearId = await activeAcademicYearId(ctx.db);
+  if (!yearId) failure({ curriculum: 'Belum ada tahun ajaran aktif.' });
+
+  const [setting, teachers, classRes, subjectRows, rulesRes, existingSchedules] = await Promise.all([
+    getSetting(ctx),
+    selectAll<Pick<TeacherRow, 'id' | 'name' | 'position' | 'is_active'>>(() =>
+      ctx.db.from('teachers').select('id, name, position, is_active').order('id') as never,
+    ),
+    ctx.db.from('classes').select('name').eq('academic_year_id', yearId).order('name').order('id'),
+    selectAll<SubjectRow>(() =>
+      ctx.db.from('subjects').select('*').eq('curriculum', curriculum).order('id') as never,
+    ),
+    ctx.db.from('attendance_rules').select('*').order('id'),
+    selectAll<TeachingScheduleRow>(() =>
+      ctx.db.from('teaching_schedules').select('*').eq('academic_year_id', yearId).order('id') as never,
+    ),
+  ]);
+
+  if (subjectRows.length === 0) {
+    failure({ curriculum: `Belum ada mata pelajaran untuk kurikulum "${curriculum}".` });
+  }
+
+  const classNames = Array.from(
+    new Set(((classRes.data ?? []) as { name: string }[]).map((c) => c.name.trim()).filter(Boolean)),
+  );
+  if (classNames.length === 0) {
+    failure({ curriculum: 'Belum ada data kelas pada tahun ajaran aktif.' });
+  }
+
+  const result = generateTeachingSchedules({
+    curriculum,
+    mode,
+    teachers: teachers.map((t) => ({
+      id: Number(t.id),
+      name: t.name,
+      position: teacherPositionLabel({ position: t.position, is_active: t.is_active }),
+      isActive: Boolean(t.is_active),
+    })),
+    classes: classNames,
+    subjects: subjectRows.map(serializeSubject),
+    operationalDays: serializeSchoolSetting(setting).operationalDays,
+    attendanceRules: (rulesRes.data ?? []) as AttendanceRuleRow[],
+    existingSchedules,
+  });
+
+  if (result.entries.length === 0 && mode === 'replace') {
+    failure({
+      curriculum:
+        'Tidak ada jadwal yang dapat disusun otomatis. Pastikan ada guru aktif yang sesuai dengan mata pelajaran kurikulum.',
+    });
+  }
+
+  if (mode === 'replace') {
+    const { error: delErr } = await ctx.db
+      .from('teaching_schedules')
+      .delete()
+      .eq('academic_year_id', yearId);
+    if (delErr) throw new Error(delErr.message);
+  }
+
+  if (result.entries.length > 0) {
+    const nowIso = new Date().toISOString();
+    const rowsToInsert = result.entries.map((entry) => ({
+      academic_year_id: yearId,
+      teacher_id: entry.teacher_id,
+      day_of_week: entry.day_of_week,
+      mapel: entry.mapel,
+      kelas: entry.kelas,
+      jam_ke: entry.jam_ke,
+      keterangan: entry.keterangan,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }));
+    const { error: insErr } = await ctx.db.from('teaching_schedules').insert(rowsToInsert);
+    if (insErr) throw new Error(insErr.message);
+  }
+
+  const baseMsg =
+    result.entries.length > 0
+      ? `Berhasil menyusun ${result.assignedHours} jam pelajaran (${result.entries.length} entri jadwal) untuk ${curriculum}.`
+      : 'Semua slot JJM kurikulum sudah terpenuhi pada jadwal saat ini.';
+  const skippedNote =
+    result.skippedSubjects.length > 0
+      ? ` Mapel dilewati (belum ada guru aktif): ${result.skippedSubjects.map((s) => s.mapel).join(', ')}.`
+      : '';
+  return flashSuccess(ctx, `${baseMsg}${skippedNote}`);
+}
+
+/** POST /teaching-schedules/clear */
+export async function clearScheduleAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin'], true);
+  const { data } = await readBody(ctx);
+  const scope = text(data, 'scope') === 'class' ? 'class' : 'all';
+  const kelas = text(data, 'kelas');
+
+  if (scope === 'class' && kelas === '') {
+    failure({ kelas: 'Pilih kelas terlebih dahulu untuk mengosongkan jadwal kelas tersebut.' });
+  }
+
+  const yearId = await activeAcademicYearId(ctx.db);
+  if (!yearId) failure({ scope: 'Belum ada tahun ajaran aktif.' });
+
+  const existing = await selectAll<TeachingScheduleRow>(() =>
+    ctx.db.from('teaching_schedules').select('id, kelas').eq('academic_year_id', yearId).order('id') as never,
+  );
+
+  const targetNorm = normalizeClass(kelas);
+  const targetIds = existing
+    .filter((row) => (scope === 'all' ? true : normalizeClass(row.kelas ?? '') === targetNorm))
+    .map((row) => Number(row.id));
+
+  if (targetIds.length === 0) {
+    return flashSuccess(
+      ctx,
+      scope === 'all'
+        ? 'Tidak ada jadwal mengajar yang perlu dikosongkan.'
+        : `Tidak ada jadwal mengajar untuk kelas ${kelas}.`,
+    );
+  }
+
+  const { error } = await ctx.db
+    .from('teaching_schedules')
+    .delete()
+    .eq('academic_year_id', yearId)
+    .in('id', targetIds);
+  if (error) throw new Error(error.message);
+
+  return flashSuccess(
+    ctx,
+    scope === 'all'
+      ? `Seluruh jadwal mengajar (${targetIds.length} entri) pada tahun ajaran aktif berhasil dikosongkan.`
+      : `Jadwal mengajar kelas ${kelas} (${targetIds.length} entri) berhasil dikosongkan.`,
+  );
 }

@@ -414,6 +414,24 @@
     font-weight: 700;
     font-size: 0.78rem;
     flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .account-trigger-avatar.is-logo {
+    background: #ffffff;
+    border: 1px solid var(--border);
+  }
+
+  .account-avatar-img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .account-trigger-avatar.is-logo .account-avatar-img {
+    object-fit: contain;
+    padding: 2px;
   }
 
   .account-trigger-role {
@@ -1109,7 +1127,9 @@
     word-break: normal;
   }
 
-  .cell-wrap {
+  .cell-wrap,
+  .table-wrapper > table tbody td.cell-wrap,
+  .table-wrapper > table tbody td:has(> .cell-two-lines) {
     white-space: normal;
     overflow-wrap: break-word;
     word-break: normal;
@@ -2248,7 +2268,8 @@
     gap: 0.2rem;
   }
 
-  .print-only-monthly-report {
+  .print-only-monthly-report,
+  .print-only-row {
     display: none;
   }
 
@@ -2736,10 +2757,29 @@
     padding: 0 0.9rem;
     border: 1px solid var(--border);
     background: var(--bg-subtle);
+    color: var(--ink-primary);
     border-radius: var(--radius-pill);
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  }
+
+  .checkbox-pill:hover {
+    border-color: var(--brand);
+    background: var(--bg-hover);
+  }
+
+  .checkbox-pill.is-checked,
+  .checkbox-pill:has(input:checked) {
+    border-color: var(--brand);
+    background: var(--brand-tint);
+    color: var(--brand-tint-ink);
+  }
+
+  .checkbox-pill input {
+    accent-color: var(--brand);
+    flex-shrink: 0;
   }
 
   .filter-bar {
@@ -2911,29 +2951,39 @@
   }
 
   /* Footer form di dalam dialog: beri pemisah dan tombol sejajar yang rapi */
+  dialog.app-dialog .dialog-footer-inline,
   .dialog-body form > .dialog-footer-inline {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 0.65rem;
     margin-block-start: 1.2rem;
+    padding: 0;
     padding-block-start: 0;
+    border: 0;
   }
 
+  .dialog-footer-inline > .btn,
   .dialog-body form > .dialog-footer-inline > .btn {
     flex: 0 0 auto;
-    min-inline-size: 6.5rem;
-    padding-inline: 1.15rem;
+    inline-size: auto;
+    min-inline-size: max-content;
+    padding-inline: 1rem;
+    white-space: nowrap;
   }
 
   @media (max-width: 40em) {
+    dialog.app-dialog .dialog-footer-inline,
     .dialog-body form > .dialog-footer-inline {
       margin-block-start: 1rem;
     }
 
+    .dialog-footer-inline > .btn,
     .dialog-body form > .dialog-footer-inline > .btn {
-      flex: 1 1 0;
-      min-inline-size: 0;
-      padding-inline: 0.85rem;
+      flex: 0 1 auto;
+      min-inline-size: max-content;
+      padding-inline: 1rem;
     }
   }
 
@@ -3215,10 +3265,22 @@
   }
 
   .rule-day-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 0.4rem;
     margin-top: 0.1rem;
+  }
+
+  .rule-day-row .checkbox-pill-compact {
+    justify-content: center;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  @media (max-width: 34em) {
+    .rule-day-row {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
 
   .checkbox-pill-compact {
@@ -4562,7 +4624,8 @@
     background: var(--bg-hover);
   }
 
-  .picket-kegiatan-pill.is-checked {
+  .picket-kegiatan-pill.is-checked,
+  .picket-kegiatan-pill:has(input:checked) {
     border-color: var(--brand);
     background: var(--brand-tint);
     color: var(--brand-tint-ink);
@@ -4746,6 +4809,7 @@
 
   .recap-class-list {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.55rem;
   }
 
@@ -4878,6 +4942,10 @@
     .table-wrapper > table.teaching-recap-table tbody td.col-num-center,
     .table-wrapper > table.teaching-recap-table tbody td.col-num-right {
       white-space: nowrap;
+    }
+
+    .recap-class-list {
+      grid-template-columns: 1fr;
     }
 
     .recap-class-group {
@@ -5154,18 +5222,20 @@
       letter-spacing: 0.005em;
     }
 
-    .table-wrapper > table tbody td,
-    .table-wrapper > table tbody th {
+    .table-wrapper > table tbody :where(td, th) {
       padding: 0.48rem 0.45rem;
+    }
+
+    .table-wrapper > table tbody :where(td, th):where(:not(.cell-wrap, .col-name-wide)) {
       white-space: nowrap;
     }
 
     /* Teks sel non-angka boleh turun baris di mobile agar kolom tidak melebar */
-    .table-wrapper > table:not(.schedule-grid-table):not(.report-matrix-table) tbody td:not(.num):not(.col-num-center):not(.col-num-right),
-    .table-wrapper > table:not(.schedule-grid-table):not(.report-matrix-table) tbody th {
+    .table-wrapper > table:where(:not(.schedule-grid-table, .report-matrix-table)) tbody td:where(:not(.num, .col-num-center, .col-num-right)),
+    .table-wrapper > table:where(:not(.schedule-grid-table, .report-matrix-table)) tbody th {
       white-space: normal;
-      overflow-wrap: anywhere;
-      word-break: break-word;
+      overflow-wrap: break-word;
+      word-break: normal;
     }
 
     .table-wrapper > table th.col-name-wide,
@@ -6491,10 +6561,40 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 20mm;
+    @top-left { content: none; }
+    @top-center { content: none; }
+    @top-right { content: none; }
+    @bottom-left { content: none; }
+    @bottom-center { content: none; }
+    @bottom-right { content: none; }
+  }
+
+  body,
+  .report-page,
+  .print-only-header,
+  .print-only-footer,
+  .print-only-monthly-report {
+    font-family: Arial, Helvetica, sans-serif !important;
+    color: #000000 !important;
+  }
+
   .no-print,
   .app-sidebar,
-  .topbar {
+  .topbar,
+  .sort-header-icon {
     display: none !important;
+  }
+
+  .sort-header-btn {
+    padding: 0;
+    margin: 0;
+  }
+
+  .print-only-row {
+    display: table-row !important;
   }
 
   .app-shell {
@@ -6525,11 +6625,11 @@
   }
 
   .report-page {
-    padding: 10mm 11mm;
+    padding: 0;
   }
 
   .cards-page.print-preview-active {
-    padding: 12mm 9mm;
+    padding: 0;
   }
 
   .report-page .panel-table-head {
@@ -6670,10 +6770,48 @@
   .table-wrapper > table.teacher-history-table thead th:nth-child(6) { inline-size: 40% !important; }
 
   .table-wrapper > table thead th {
-    background: #f0f4f9 !important;
-    color: #1f1f1f !important;
+    background: #dcebe0 !important;
+    color: #000000 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  .table-wrapper > table tbody tr:nth-child(even) td,
+  .table-wrapper > table tbody tr:nth-child(even) th {
+    background: #f5f9f6 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .table-wrapper > table .status-tag {
+    border: 1px solid #000000 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .table-wrapper > table .status-tag[data-tone='ok'] {
+    background: #e6f4ea !important;
+    color: #0d5c2b !important;
+  }
+
+  .table-wrapper > table .status-tag[data-tone='warn'] {
+    background: #fef7e0 !important;
+    color: #7c4300 !important;
+  }
+
+  .table-wrapper > table .status-tag[data-tone='info'] {
+    background: #e8f0fe !important;
+    color: #0b49ad !important;
+  }
+
+  .table-wrapper > table .status-tag[data-tone='err'] {
+    background: #fce8e6 !important;
+    color: #9e1c1a !important;
+  }
+
+  .table-wrapper > table .status-tag[data-tone='neutral'] {
+    background: #f1f3f4 !important;
+    color: #000000 !important;
   }
 
   .report-page .panel-table-foot {
@@ -6685,8 +6823,8 @@
     margin-block-start: 0.55rem;
     padding: 0.35rem 0.5rem;
     border: 1px solid #000000;
-    background: #f0f4f9 !important;
-    color: #1f1f1f;
+    background: #e8f2ea !important;
+    color: #000000 !important;
     font-size: 0.7rem;
     font-weight: 600;
     print-color-adjust: exact;
@@ -6703,19 +6841,19 @@
     border: 1px solid #000000;
     border-radius: 0;
     background: #ffffff !important;
-    color: #1f1f1f;
+    color: #000000;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
   .picket-teacher-day[data-active='true'] {
     border-color: #000000;
-    background: #f0f4f9 !important;
-    color: #1f1f1f;
+    background: #e8f2ea !important;
+    color: #000000;
   }
 
   .picket-teacher-day[data-active='true'] .picket-teacher-day-status {
-    color: #1f1f1f;
+    color: #000000;
   }
 
   .recap-class-group {
@@ -6813,7 +6951,7 @@
     border-collapse: collapse;
     border: 1px solid #000000;
     font-size: 0.78rem;
-    color: #1f1f1f;
+    color: #000000;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -6861,16 +6999,21 @@
 
   .table-wrapper > table tfoot td,
   .table-wrapper > table tfoot th {
-    background: #f0f4f9 !important;
-    color: #1f1f1f !important;
+    background: #e8f2ea !important;
+    color: #000000 !important;
     font-weight: 700;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
   .report-print-table th {
-    background: #f0f4f9;
+    background: #dcebe0 !important;
+    color: #000000 !important;
     font-weight: 700;
+  }
+
+  .report-print-table tbody tr:nth-child(even) td {
+    background: #f5f9f6 !important;
   }
 
   .report-print-table thead {
@@ -6886,7 +7029,8 @@
   }
 
   .report-print-table tfoot td {
-    background: #f0f4f9;
+    background: #e8f2ea !important;
+    color: #000000 !important;
     font-weight: 700;
   }
 
@@ -6942,10 +7086,10 @@
     margin-block-start: 0.6rem;
     padding: 0.35rem 0.55rem;
     border: 1px solid #000000;
-    background: #f0f4f9;
+    background: #e8f2ea !important;
     font-size: 0.76rem;
     font-weight: 600;
-    color: #1f1f1f;
+    color: #000000 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -6953,7 +7097,7 @@
   .print-only-header {
     display: block;
     margin-block-end: 0.9rem;
-    color: #000;
+    color: #000000;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -6964,7 +7108,7 @@
     gap: 0.75rem;
     padding-block-end: 0.5rem;
     margin-block-end: 0.6rem;
-    border-block-end: 2px solid #001b7f;
+    border-block-end: 2px solid #000000;
   }
 
   .print-kop-logo {
@@ -6976,22 +7120,23 @@
   .print-kop-name {
     font-size: 1.05rem;
     font-weight: 700;
-    color: #001b7f;
+    color: #000000;
   }
 
   .print-kop-sub {
     font-size: 0.78rem;
-    color: #00041c;
+    color: #000000;
   }
 
   .print-meta-title {
     font-size: 0.95rem;
     font-weight: 700;
+    color: #000000;
   }
 
   .print-meta-sub {
     font-size: 0.8rem;
-    color: #001b7f;
+    color: #000000;
   }
 
   .report-matrix-table .matrix-col-head,
@@ -7011,7 +7156,7 @@
     gap: 1.5rem;
     margin-block-start: 1.5rem;
     font-size: 0.82rem;
-    color: #00041c;
+    color: #000000;
     break-inside: avoid;
   }
 
@@ -7067,8 +7212,13 @@
   .print-qr-card {
     display: flex;
     flex-direction: column;
-    inline-size: 53.98mm;
-    block-size: 85.60mm;
+    inline-size: 53.98mm !important;
+    min-inline-size: 53.98mm !important;
+    max-inline-size: 53.98mm !important;
+    block-size: 85.6mm !important;
+    min-block-size: 85.6mm !important;
+    max-block-size: 85.6mm !important;
+    zoom: 1;
     overflow: hidden;
     border: 0.25mm solid #bbf7d0;
     border-radius: 0;

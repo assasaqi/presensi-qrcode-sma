@@ -11,6 +11,30 @@ export const DAY_LABELS: Record<number, string> = {
 };
 
 export const DEFAULT_SLOT_COUNT = 8;
+export const MAX_SLOT_COUNT = 12;
+const MINUTES_PER_TEACHING_SLOT = 45;
+
+/** Hitung jumlah jam pelajaran per hari berdasarkan checkInTime dan checkOutStartTime pada attendanceRules. */
+export function computeOperationalSlotCount(
+  rules: AttendanceRule[] | undefined,
+  operationalDays?: number[] | null,
+  fallback = DEFAULT_SLOT_COUNT,
+): number {
+  const days = getOperationalDays(operationalDays);
+  let maxSlots = 0;
+  for (const day of days) {
+    const rule =
+      resolveAttendanceRule(rules, day, 'student') ??
+      resolveAttendanceRule(rules, null, 'student');
+    if (!rule) continue;
+    const startMin = parseTimeToMinutes(rule.checkInTime);
+    const endMin = parseTimeToMinutes(rule.checkOutStartTime);
+    if (startMin === null || endMin === null || endMin <= startMin) continue;
+    const count = Math.max(1, Math.min(MAX_SLOT_COUNT, Math.floor((endMin - startMin) / MINUTES_PER_TEACHING_SLOT) || 1));
+    if (count > maxSlots) maxSlots = count;
+  }
+  return maxSlots > 0 ? maxSlots : fallback;
+}
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');

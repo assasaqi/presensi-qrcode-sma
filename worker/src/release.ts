@@ -2,14 +2,15 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.6.0',
+  version: '2.8.0',
   releasedAt: '28 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Pemisahan data Kelas, Siswa, Jadwal Mengajar, & Jadwal Piket per Tahun Ajaran serta fitur Tarik Data dari periode sebelumnya',
-    'Desain ulang Kartu QR 2 sisi KTP vertikal dengan banner hijau, foto 3×4, dan badge logo lembaga di tengah QR Code',
-    'Pembacaan kelas siswa oleh suara TTS Kiosk, cetak @page margin 0 tanpa footer browser, serta perbaikan dialog & DatePicker di mobile',
+    'Pengaturan Mata Pelajaran (/settings/subjects) terintegrasi Kurikulum Merdeka & KBC beserta JJM resmi',
+    'Penyusunan jadwal mengajar otomatis bebas bentrok sesuai JJM & jam operasional + fitur Kosongkan Jadwal',
+    'Standarisasi cetak/PDF seragam & ekspor Kartu QR JPG 300 DPI + cetak KTP presisi 53,98 × 85,60 mm',
+    'Perapian pilihan Jam Ke, Hari Aktif 7 kolom, pembungkus teks tabel, serta tombol aksi dialog responsif',
   ],
 } as const;
 

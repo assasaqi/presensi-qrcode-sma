@@ -2,6 +2,7 @@ import {
   ArrowsDownUp,
   ChartBar,
   Plus,
+  Sparkle,
   Trash,
   Warning,
 } from '@phosphor-icons/react';
@@ -13,13 +14,14 @@ import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '..
 import { getTodayIso } from '../services/date';
 import {
   buildTeachingSlotRanges,
+  computeOperationalSlotCount,
   DAY_LABELS,
-  DEFAULT_SLOT_COUNT,
   getOperationalDays,
+  MAX_SLOT_COUNT,
 } from '../services/operationalSlots';
 import { teacherToneStyle } from '../services/scheduleColor';
-import { MAPEL_GROUPS, MAPEL_SET } from '../services/teacherMapel';
-import { AcademicYear, AttendanceRule, SharedPageProps } from '../types/attendance';
+import { MAPEL_GROUPS } from '../services/teacherMapel';
+import { AcademicYear, AttendanceRule, SharedPageProps, Subject } from '../types/attendance';
 
 interface ScheduleRow {
   id: number;
@@ -47,6 +49,7 @@ interface TeachingScheduleProps extends SharedPageProps {
   classes: string[];
   attendanceRules?: AttendanceRule[];
   academicYears?: AcademicYear[];
+  subjects?: Subject[];
 }
 
 interface ScheduleFormData {
@@ -71,15 +74,11 @@ interface ConflictInfo {
   message: string;
 }
 
-const SLOT_COUNT = DEFAULT_SLOT_COUNT;
-const JAM_KE_OPTIONS = Array.from({ length: SLOT_COUNT }, (_, idx) => `Jam ke-${idx + 1}`);
-const JAM_KE_SET = new Set(JAM_KE_OPTIONS);
-
 function parseSlots(raw: string): number[] {
   const slots = new Set<number>();
   for (const match of raw.matchAll(/Jam\s*ke-?\s*(\d+)/gi)) {
     const slot = Number(match[1]);
-    if (slot >= 1 && slot <= SLOT_COUNT) slots.add(slot);
+    if (slot >= 1 && slot <= MAX_SLOT_COUNT) slots.add(slot);
   }
   return Array.from(slots).sort((a, b) => a - b);
 }
@@ -111,6 +110,7 @@ export default function TeachingSchedulePage() {
     activeAcademicYear,
     attendanceRules,
     academicYears = [],
+    subjects = [],
   } = props;
 
   const operationalDayOrder = useMemo(
@@ -121,9 +121,61 @@ export default function TeachingSchedulePage() {
     () => getOperationalDays(schoolSetting?.operationalDays, schedules.map((row) => row.dayOfWeek)),
     [schoolSetting?.operationalDays, schedules],
   );
+  const slotCount = useMemo(() => {
+    const fromRules = computeOperationalSlotCount(attendanceRules, operationalDayOrder);
+    let maxExisting = 0;
+    for (const row of schedules) {
+      for (const s of parseSlots(row.jamKe)) {
+        if (s > maxExisting) maxExisting = s;
+      }
+    }
+    return Math.max(fromRules, Math.min(MAX_SLOT_COUNT, maxExisting));
+  }, [attendanceRules, operationalDayOrder, schedules]);
+
+  const jamKeOptions = useMemo(
+    () => Array.from({ length: slotCount }, (_, idx) => `Jam ke-${idx + 1}`),
+    [slotCount],
+  );
+  const jamKeSet = useMemo(() => new Set(jamKeOptions), [jamKeOptions]);
+
   const slotRanges = useMemo(
-    () => buildTeachingSlotRanges(attendanceRules, operationalDayOrder, SLOT_COUNT),
-    [attendanceRules, operationalDayOrder],
+    () => buildTeachingSlotRanges(attendanceRules, operationalDayOrder, slotCount),
+    [attendanceRules, operationalDayOrder, slotCount],
+  );
+
+  const curriculumOptions = useMemo(() => {
+    const list = Array.from(new Set(subjects.map((s) => s.curriculum.trim()).filter(Boolean)));
+    return list.length > 0 ? list : ['Kurikulum Merdeka', 'Kurikulum Berbasis Cinta (KBC)'];
+  }, [subjects]);
+
+  const subjectSelectGroups = useMemo(() => {
+    const groups: { label: string; options: string[] }[] = [];
+    const seenLower = new Set<string>();
+    const byCurriculum = new Map<string, string[]>();
+    for (const s of subjects) {
+      const name = s.name.trim();
+      if (!name || seenLower.has(name.toLowerCase())) continue;
+      seenLower.add(name.toLowerCase());
+      const cur = s.curriculum.trim() || 'Kurikulum';
+      const arr = byCurriculum.get(cur) ?? [];
+      arr.push(name);
+      byCurriculum.set(cur, arr);
+    }
+    for (const [label, options] of byCurriculum.entries()) {
+      groups.push({ label, options });
+    }
+    for (const grp of MAPEL_GROUPS) {
+      const extra = grp.options.filter((opt) => !seenLower.has(opt.toLowerCase()));
+      if (extra.length > 0) {
+        groups.push({ label: grp.label, options: extra });
+      }
+    }
+    return groups;
+  }, [subjects]);
+
+  const subjectNameSet = useMemo(
+    () => new Set(subjectSelectGroups.flatMap((g) => g.options)),
+    [subjectSelectGroups],
   );
 
   const [search, setSearch] = useState('');
@@ -132,9 +184,21 @@ export default function TeachingSchedulePage() {
   );
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [autoModalOpen, setAutoModalOpen] = useState(false);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
   const [carryOverOpen, setCarryOverOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<ScheduleRow | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmActionState | null>(null);
+
+  const autoForm = useForm({
+    curriculum: curriculumOptions[0] ?? 'Kurikulum Merdeka',
+    mode: 'replace' as 'replace' | 'fill_empty',
+  });
+
+  const clearForm = useForm({
+    scope: 'all' as 'all' | 'class',
+    kelas: '',
+  });
 
   const defaultTeacherId = useMemo(() => {
     const active = teachers.find((teacher) => teacher.isActive) ?? teachers[0];
@@ -285,8 +349,8 @@ export default function TeachingSchedulePage() {
   }, [liveConflicts, serverConflict]);
 
   const legacyJamKe = useMemo(
-    () => form.data.jam_ke.filter((item) => !JAM_KE_SET.has(item)),
-    [form.data.jam_ke],
+    () => form.data.jam_ke.filter((item) => !jamKeSet.has(item)),
+    [form.data.jam_ke, jamKeSet],
   );
 
   const openCreate = (day: number = operationalDayOrder[0] ?? 1, slot?: number) => {
@@ -366,7 +430,7 @@ export default function TeachingSchedulePage() {
   return (
     <>
       <Head title="Jadwal Mengajar" />
-      <style>{`@page { size: A4 landscape; margin: 0; }`}</style>
+      <style>{`@page { size: A4 landscape; margin: 15mm 12mm; @top-left { content: none; } @top-center { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -388,6 +452,35 @@ export default function TeachingSchedulePage() {
               <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
               <span>Tarik Data</span>
             </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                autoForm.clearErrors();
+                autoForm.setData({
+                  curriculum: curriculumOptions[0] ?? 'Kurikulum Merdeka',
+                  mode: 'replace',
+                });
+                setAutoModalOpen(true);
+              }}
+            >
+              <Sparkle size={16} className="icon-violet" aria-hidden="true" />
+              <span>Buat Otomatis</span>
+            </button>
+            {schedules.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  clearForm.clearErrors();
+                  clearForm.setData({ scope: 'all', kelas: activeClass });
+                  setClearModalOpen(true);
+                }}
+              >
+                <Trash size={16} className="icon-red" aria-hidden="true" />
+                <span>Kosongkan Jadwal</span>
+              </button>
+            )}
             <button type="button" className="btn btn-primary btn-sm" onClick={() => openCreate()}>
               <Plus size={16} aria-hidden="true" />
               <span>Tambah Jadwal</span>
@@ -452,7 +545,7 @@ export default function TeachingSchedulePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: SLOT_COUNT }, (_, idx) => {
+                  {Array.from({ length: slotCount }, (_, idx) => {
                     const slot = idx + 1;
                     return (
                       <tr key={slot}>
@@ -614,10 +707,10 @@ export default function TeachingSchedulePage() {
                 <option value="" disabled>
                   Pilih mata pelajaran
                 </option>
-                {form.data.mapel && !MAPEL_SET.has(form.data.mapel) && (
+                {form.data.mapel && !subjectNameSet.has(form.data.mapel) && (
                   <option value={form.data.mapel}>{form.data.mapel}</option>
                 )}
-                {MAPEL_GROUPS.map((group) => (
+                {subjectSelectGroups.map((group) => (
                   <optgroup key={group.label} label={group.label}>
                     {group.options.map((mapel) => (
                       <option key={mapel} value={mapel}>
@@ -631,26 +724,37 @@ export default function TeachingSchedulePage() {
             </div>
 
             <div className="field">
-              <span className="rule-ops-label" id="sch-jam-label">
-                Jam Ke
-              </span>
-              <div className="rule-day-row" role="group" aria-labelledby="sch-jam-label">
+              <div className="picket-kegiatan-head">
+                <label id="sch-jam-label">Jam Ke</label>
+                <span className="cell-sub num">
+                  {form.data.jam_ke.length > 0
+                    ? `${form.data.jam_ke.length} jam dipilih`
+                    : 'Bisa pilih lebih dari satu'}
+                </span>
+              </div>
+              <div className="picket-kegiatan-grid" role="group" aria-labelledby="sch-jam-label">
                 {legacyJamKe.map((legacy) => (
-                  <label key={legacy} className="checkbox-pill checkbox-pill-compact">
+                  <label key={legacy} className="picket-kegiatan-pill is-checked">
                     <input type="checkbox" checked onChange={() => toggleJamKe(legacy)} />
                     <span>{legacy}</span>
                   </label>
                 ))}
-                {JAM_KE_OPTIONS.map((jamKe) => (
-                  <label key={jamKe} className="checkbox-pill checkbox-pill-compact">
-                    <input
-                      type="checkbox"
-                      checked={form.data.jam_ke.includes(jamKe)}
-                      onChange={() => toggleJamKe(jamKe)}
-                    />
-                    <span>{jamKe}</span>
-                  </label>
-                ))}
+                {jamKeOptions.map((jamKe) => {
+                  const checked = form.data.jam_ke.includes(jamKe);
+                  return (
+                    <label
+                      key={jamKe}
+                      className={`picket-kegiatan-pill${checked ? ' is-checked' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleJamKe(jamKe)}
+                      />
+                      <span>{jamKe}</span>
+                    </label>
+                  );
+                })}
               </div>
               {jamKeError && <span className="error-msg">{jamKeError}</span>}
             </div>
@@ -749,6 +853,116 @@ export default function TeachingSchedulePage() {
             <span>{confirmState?.confirmLabel ?? 'Lanjutkan'}</span>
           </button>
         </div>
+      </NativeDialog>
+
+      <NativeDialog
+        open={autoModalOpen}
+        onClose={() => setAutoModalOpen(false)}
+        title="Buat Jadwal Mengajar Otomatis"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            autoForm.post('/teaching-schedules/generate', {
+              preserveScroll: true,
+              onSuccess: () => setAutoModalOpen(false),
+            });
+          }}
+        >
+          <div className="form-stack">
+            <div className="cell-sub">
+              Sistem menyusun jadwal bebas bentrok guru maupun kelas sesuai bobot JJM kurikulum dan jam operasional aktif.
+            </div>
+
+            <div className="field">
+              <label htmlFor="auto-curriculum">Kurikulum Mata Pelajaran</label>
+              <select
+                id="auto-curriculum"
+                className="control-input"
+                value={autoForm.data.curriculum}
+                onChange={(e) => autoForm.setData('curriculum', e.target.value)}
+                required
+              >
+                {curriculumOptions.map((cur) => (
+                  <option key={cur} value={cur}>{cur}</option>
+                ))}
+              </select>
+              {autoForm.errors.curriculum && (
+                <span className="error-msg">{autoForm.errors.curriculum}</span>
+              )}
+            </div>
+
+            <div className="field">
+              <label htmlFor="auto-mode">Metode Penyusunan</label>
+              <select
+                id="auto-mode"
+                className="control-input"
+                value={autoForm.data.mode}
+                onChange={(e) => autoForm.setData('mode', e.target.value as 'replace' | 'fill_empty')}
+              >
+                <option value="replace">Susun ulang semua jadwal</option>
+                <option value="fill_empty">Lengkapi slot kosong yang belum memenuhi JJM</option>
+              </select>
+              {autoForm.errors.mode && (
+                <span className="error-msg">{autoForm.errors.mode}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="dialog-footer dialog-footer-inline">
+            <button type="button" className="btn" onClick={() => setAutoModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary" disabled={autoForm.processing}>
+              <span>{autoForm.processing ? 'Menyusun...' : 'Susun Jadwal'}</span>
+            </button>
+          </div>
+        </form>
+      </NativeDialog>
+
+      <NativeDialog
+        open={clearModalOpen}
+        onClose={() => setClearModalOpen(false)}
+        title="Kosongkan Jadwal Mengajar"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            clearForm.post('/teaching-schedules/clear', {
+              preserveScroll: true,
+              onSuccess: () => setClearModalOpen(false),
+            });
+          }}
+        >
+          <div className="form-stack">
+            <div className="field">
+              <label htmlFor="clear-scope">Cakupan Pengosongan</label>
+              <select
+                id="clear-scope"
+                className="control-input"
+                value={clearForm.data.scope}
+                onChange={(e) =>
+                  clearForm.setData({
+                    scope: e.target.value as 'all' | 'class',
+                    kelas: e.target.value === 'class' ? activeClass : '',
+                  })
+                }
+              >
+                <option value="all">Semua Kelas pada Tahun Ajaran Aktif</option>
+                {activeClass && <option value="class">Hanya Kelas {activeClass}</option>}
+              </select>
+              {clearForm.errors.kelas && <span className="error-msg">{clearForm.errors.kelas}</span>}
+            </div>
+            <p className="cell-sub" style={{ margin: 0 }}>
+              Tindakan ini menghapus entri jadwal mengajar terpilih secara permanen dari periode aktif.
+            </p>
+          </div>
+
+          <div className="dialog-footer dialog-footer-inline">
+            <button type="button" className="btn" onClick={() => setClearModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-danger" disabled={clearForm.processing}>
+              <span>{clearForm.processing ? 'Mengosongkan...' : 'Kosongkan Jadwal'}</span>
+            </button>
+          </div>
+        </form>
       </NativeDialog>
 
       <CarryOverModal

@@ -97,10 +97,12 @@ create table if not exists public.users (
   role text not null default 'piket' check (role in ('admin', 'piket', 'wali_kelas', 'guru', 'kepala_madrasah')),
   teacher_id bigint references public.teachers (id) on delete set null,
   kiosk_pin_hash text,
+  photo_path text,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.users add column if not exists photo_path text;
 alter table public.users drop constraint if exists users_role_check;
 alter table public.users add constraint users_role_check
   check (role in ('admin', 'piket', 'wali_kelas', 'guru', 'kepala_madrasah'));
@@ -315,6 +317,69 @@ create index if not exists idx_sessions_user on public.sessions (user_id);
 create index if not exists idx_sessions_expires on public.sessions (expires_at);
 
 -- ---------------------------------------------------------------------
+-- Mata Pelajaran per Kurikulum & JJM
+-- ---------------------------------------------------------------------
+create table if not exists public.subjects (
+  id bigserial primary key,
+  curriculum varchar(100) not null,
+  name varchar(150) not null,
+  group_name varchar(100) not null default 'Umum',
+  major varchar(80) not null default 'Semua',
+  jjm smallint not null default 2 check (jjm >= 1 and jjm <= 20),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists idx_subjects_curriculum_name_unique
+  on public.subjects (curriculum, lower(name));
+create index if not exists idx_subjects_curriculum on public.subjects (curriculum);
+
+insert into public.subjects (curriculum, name, group_name, major, jjm)
+select v.curriculum, v.name, v.group_name, v.major, v.jjm
+from (
+  values
+    -- Kurikulum Merdeka (16 mapel — KMA No. 450 Tahun 2024)
+    ('Kurikulum Merdeka', 'Al-Qur''an Hadis', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Akidah Akhlak', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Fiqih', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'SKI', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Pendidikan Pancasila', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Indonesia', 'Umum', 'Semua', 5::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Arab', 'Wajib Bahasa', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Matematika', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'IPA', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'IPS', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Inggris', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'PJOK', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Informatika', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Seni Budaya', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Prakarya', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
+    -- Kurikulum Berbasis Cinta (KBC) (18 mapel — KMA No. 1503 Tahun 2025)
+    ('Kurikulum Berbasis Cinta (KBC)', 'Al-Qur''an Hadis', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Akidah Akhlak', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Fiqih', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'SKI', 'PAI', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Pendidikan Pancasila', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Indonesia', 'Umum', 'Semua', 5::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Arab', 'Wajib Bahasa', 'Semua', 3::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Matematika', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'IPA', 'Umum', 'Semua', 4::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'IPS', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Inggris', 'Umum', 'Semua', 3::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'PJOK', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Informatika', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Seni Budaya', 'Umum', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Prakarya', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Koding & KA', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
+    ('Kurikulum Berbasis Cinta (KBC)', 'BK', 'Layanan', 'Semua', 2::smallint)
+) as v(curriculum, name, group_name, major, jjm)
+where not exists (
+  select 1 from public.subjects s
+  where s.curriculum = v.curriculum and lower(s.name) = lower(v.name)
+);
+
+-- ---------------------------------------------------------------------
 -- Sinkronisasi sequence ID untuk seluruh tabel identitas
 -- ---------------------------------------------------------------------
 do $$
@@ -325,7 +390,7 @@ begin
   foreach t in array array[
     'school_settings', 'academic_years', 'teachers', 'users', 'classes',
     'students', 'attendance_rules', 'holidays', 'calendar_events',
-    'attendances', 'attendance_logs', 'teaching_schedules', 'teacher_picket_schedules'
+    'attendances', 'attendance_logs', 'teaching_schedules', 'teacher_picket_schedules', 'subjects'
   ]
   loop
     seq := pg_get_serial_sequence('public.' || t, 'id');
@@ -347,7 +412,7 @@ begin
   foreach t in array array[
     'school_settings', 'academic_years', 'teachers', 'users', 'classes',
     'students', 'attendance_rules', 'holidays', 'calendar_events',
-    'attendances', 'teaching_schedules', 'teacher_picket_schedules'
+    'attendances', 'teaching_schedules', 'teacher_picket_schedules', 'subjects'
   ]
   loop
     execute format('drop trigger if exists trg_%1$s_updated_at on public.%1$I', t);

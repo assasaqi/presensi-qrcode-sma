@@ -48,6 +48,8 @@ export interface User {
   teacherId?: number | null;
   kioskPin?: string;
   hasKioskPin?: boolean;
+  photoUrl?: string | null;
+  photoPath?: string | null;
   isActive: boolean;
   homeroomClassIds?: number[];
   additionalTasks?: string[];
@@ -156,11 +158,21 @@ export interface TeachingScheduleRecapItem {
       mapel: string;
       hours: number;
       days: string[];
+      slots?: string[];
     }[];
   }[];
   totalHours: number;
   classCount: number;
   subjectCount: number;
+}
+
+export interface Subject {
+  id: number;
+  curriculum: string;
+  name: string;
+  groupName: string;
+  major: string;
+  jjm: number;
 }
 
 export interface AttendanceRecord {

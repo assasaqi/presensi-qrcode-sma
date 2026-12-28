@@ -10,6 +10,7 @@ import type {
   HolidayRow,
   SchoolSettingRow,
   StudentRow,
+  SubjectRow,
   TeacherPicketScheduleRow,
   TeacherRow,
   UserRow,
@@ -53,7 +54,7 @@ export function serializeClassroom(c: ClassRow, homeroomTeacher?: { name: string
 }
 
 export function resolveEntityPhotoUrl(
-  target: 'teacher' | 'student',
+  target: 'teacher' | 'student' | 'user',
   id: number,
   photoPath: string | null | undefined,
   updatedAt?: string | null,
@@ -102,6 +103,7 @@ export function serializeStudent(s: StudentRow, includeQrToken = true) {
 }
 
 export function serializeUser(u: UserRow) {
+  const photoPath = (u.photo_path ?? '').trim();
   return {
     id: Number(u.id),
     name: u.name,
@@ -109,6 +111,8 @@ export function serializeUser(u: UserRow) {
     role: u.role,
     teacherId: u.teacher_id ? Number(u.teacher_id) : null,
     hasKioskPin: Boolean(u.kiosk_pin_hash),
+    photoUrl: resolveEntityPhotoUrl('user', Number(u.id), u.photo_path, u.updated_at),
+    photoPath: /^https:\/\//i.test(photoPath) ? photoPath : null,
     isActive: Boolean(u.is_active),
   };
 }
@@ -146,6 +150,17 @@ export function serializeCalendarEvent(e: CalendarEventRow) {
     description: e.description ?? '',
     source: e.source ?? '',
     academicYear: e.academic_year ?? '',
+  };
+}
+
+export function serializeSubject(s: SubjectRow) {
+  return {
+    id: Number(s.id),
+    curriculum: s.curriculum,
+    name: s.name,
+    groupName: s.group_name,
+    major: s.major,
+    jjm: Number(s.jjm) || 2,
   };
 }
 

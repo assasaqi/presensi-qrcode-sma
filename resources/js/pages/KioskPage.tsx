@@ -533,7 +533,7 @@ export default function KioskPage() {
       <div className="kiosk-stage">
         <div className="page-header">
           <div>
-            <h1 className="page-title">Pemindai QR Presensi</h1>
+            <h1 className="page-title">Pemindai QR</h1>
           </div>
         </div>
 
@@ -549,13 +549,14 @@ export default function KioskPage() {
             className="feedback-card"
             data-tone={picketLocation.status === 'ready' ? 'ok' : picketLocation.status === 'checking' ? 'info' : 'warn'}
             role="status"
+            style={{ flexWrap: 'wrap' }}
           >
             <MapPin size={20} weight="fill" aria-hidden="true" />
-            <span>
+            <span style={{ flex: '1 1 12rem' }}>
               {picketLocation.status === 'ready'
-                ? `Lokasi terverifikasi (${picketLocation.distanceMeters ?? 0} m dari madrasah).`
+                ? `Lokasi terverifikasi (${picketLocation.distanceMeters ?? 0} m dari sekolah).`
                 : picketLocation.status === 'checking'
-                  ? 'Memeriksa koordinat GPS madrasah...'
+                  ? 'Memeriksa koordinat GPS sekolah...'
                   : picketLocation.errorMessage || 'Menunggu verifikasi lokasi GPS.'}
             </span>
             <button

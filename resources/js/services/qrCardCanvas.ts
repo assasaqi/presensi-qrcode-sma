@@ -1,5 +1,9 @@
 import { renderQrToCanvas } from './qrCodeRender';
 
+export const KTP_DPI = 300;
+export const KTP_CARD_WIDTH_PX = 638; // 53.98 mm @ 300 DPI
+export const KTP_CARD_HEIGHT_PX = 1011; // 85.60 mm @ 300 DPI
+
 export interface QrCardRenderInput {
   schoolName: string;
   title: string;
@@ -11,6 +15,121 @@ export interface QrCardRenderInput {
   qrToken: string;
   filename: string;
   format?: 'jpeg' | 'png';
+}
+
+/**
+ * Menyematkan atau memperbarui metadata JFIF APP0 pada byte JPEG agar pembaca dokumen
+ * membaca dimensi fisik kanvas sesuai DPI target (default 300 DPI = ukuran KTP ID-1).
+ */
+export function patchJpegDpi(bytes: Uint8Array, dpi = KTP_DPI): Uint8Array {
+  const safeDpi = Math.max(72, Math.min(2400, Math.round(dpi)));
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return new Uint8Array(bytes);
+  }
+
+  const hi = (safeDpi >> 8) & 0xff;
+  const lo = safeDpi & 0xff;
+
+  // Telusuri marker setelah SOI (0xFFD8) sebelum SOS (0xFFDA) untuk mencari segmen JFIF APP0
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) break;
+    const marker = bytes[offset + 1];
+    if (marker === 0xda || marker === 0xd9) break;
+    if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7)) {
+      offset += 2;
+      continue;
+    }
+
+    const segLen = (bytes[offset + 2] << 8) | bytes[offset + 3];
+    if (segLen < 2 || offset + 2 + segLen > bytes.length) break;
+
+    if (
+      marker === 0xe0 &&
+      segLen >= 16 &&
+      bytes[offset + 4] === 0x4a && // 'J'
+      bytes[offset + 5] === 0x46 && // 'F'
+      bytes[offset + 6] === 0x49 && // 'I'
+      bytes[offset + 7] === 0x46 && // 'F'
+      bytes[offset + 8] === 0x00
+    ) {
+      const out = new Uint8Array(bytes);
+      out[offset + 11] = 1; // units = 1 (dots per inch)
+      out[offset + 12] = hi;
+      out[offset + 13] = lo;
+      out[offset + 14] = hi;
+      out[offset + 15] = lo;
+      return out;
+    }
+
+    offset += 2 + segLen;
+  }
+
+  // Jika belum ada segmen JFIF APP0 (mis. JPEG hanya memiliki EXIF/DQT), sisipkan APP0 tepat setelah SOI
+  const app0 = new Uint8Array([
+    0xff,
+    0xe0,
+    0x00,
+    0x10,
+    0x4a,
+    0x46,
+    0x49,
+    0x46,
+    0x00,
+    0x01,
+    0x01,
+    0x01, // units = 1 (DPI)
+    hi,
+    lo,
+    hi,
+    lo,
+    0x00,
+    0x00,
+  ]);
+  const out = new Uint8Array(bytes.length + app0.length);
+  out.set(bytes.subarray(0, 2), 0);
+  out.set(app0, 2);
+  out.set(bytes.subarray(2), 2 + app0.length);
+  return out;
+}
+
+/**
+ * Mengekspor canvas menjadi Blob JPEG dengan metadata resolusi 300 DPI (standar fisik KTP).
+ */
+export async function canvasToBlobWithKtpDpi(
+  canvas: HTMLCanvasElement,
+  quality = 0.95,
+  dpi = KTP_DPI,
+): Promise<Blob> {
+  const rawBlob = await new Promise<Blob>((resolve, reject) => {
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            resolve(blob);
+            return;
+          }
+          reject(new Error('Gagal menghasilkan berkas JPEG kartu QR.'));
+        },
+        'image/jpeg',
+        quality,
+      );
+      return;
+    }
+
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const base64 = dataUrl.split(',')[1] ?? '';
+    const binary = atob(base64);
+    const arr = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) arr[i] = binary.charCodeAt(i);
+    resolve(new Blob([arr], { type: 'image/jpeg' }));
+  });
+
+  const buffer = await rawBlob.arrayBuffer();
+  const patched = patchJpegDpi(new Uint8Array(buffer), dpi);
+  const copy = new Uint8Array(patched.byteLength);
+  copy.set(patched);
+  return new Blob([copy.buffer], { type: 'image/jpeg' });
 }
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -81,16 +200,16 @@ function drawCardFrame(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
 }
 
 /**
- * Render kartu QR 2 sisi KTP vertikal (Depan & Belakang berdampingan, masing-masing 53.98 x 85.60 mm)
- * ke Canvas dan picu unduhan JPG/PNG langsung di browser.
+ * Render kartu QR 2 sisi KTP vertikal (Depan & Belakang berdampingan, masing-masing 53.98 x 85.60 mm @ 300 DPI = 638 x 1011 px)
+ * ke Canvas dan picu unduhan JPG (300 DPI JFIF APP0) / PNG langsung di browser.
  */
 export async function downloadQrCardImage(input: QrCardRenderInput): Promise<void> {
   const format = input.format === 'png' ? 'png' : 'jpeg';
-  // Rasio KTP ID-1 portrait (53.98 x 85.60 mm) per sisi
-  const cardW = 640;
-  const cardH = 1015;
-  const gap = 44;
-  const outerPad = 32;
+  // Ukuran presisi KTP ID-1 portrait @ 300 DPI (53.98 x 85.60 mm = 638 x 1011 px per sisi)
+  const cardW = KTP_CARD_WIDTH_PX;
+  const cardH = KTP_CARD_HEIGHT_PX;
+  const gap = 24;
+  const outerPad = 0;
   const totalW = outerPad * 2 + cardW * 2 + gap;
   const totalH = outerPad * 2 + cardH;
 
@@ -100,7 +219,7 @@ export async function downloadQrCardImage(input: QrCardRenderInput): Promise<voi
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D tidak didukung browser.');
 
-  // Latar kanvas lembut
+  // Latar kanvas lembut (celah pemisah depan & belakang)
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, totalW, totalH);
 
@@ -250,12 +369,22 @@ export async function downloadQrCardImage(input: QrCardRenderInput): Promise<voi
   ctx.font = '500 16px system-ui, -apple-system, sans-serif';
   ctx.fillText('Pindai kartu ini di perangkat PresensiQR', backX + cardW / 2, cardY + cardH - 36);
 
-  const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-  const dataUrl = canvas.toDataURL(mime, 0.95);
   const link = document.createElement('a');
-  link.href = dataUrl;
-  link.download = `${input.filename}.${format === 'png' ? 'png' : 'jpg'}`;
+  if (format === 'png') {
+    link.href = canvas.toDataURL('image/png');
+    link.download = `${input.filename}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return;
+  }
+
+  const blob = await canvasToBlobWithKtpDpi(canvas, 0.95, KTP_DPI);
+  const blobUrl = URL.createObjectURL(blob);
+  link.href = blobUrl;
+  link.download = `${input.filename}.jpg`;
   document.body.appendChild(link);
   link.click();
   link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }

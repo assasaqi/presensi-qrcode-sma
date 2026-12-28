@@ -15,18 +15,93 @@ import { queryClient, setFlashMessage } from './lib/queryClient';
 import LoginPage from './pages/LoginPage';
 import type { Role, SharedPageProps, User } from './types/attendance';
 
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const GuruPage = lazy(() => import('./pages/GuruPage'));
-const GuruCardPage = lazy(() => import('./pages/GuruCardPage'));
-const KioskPage = lazy(() => import('./pages/KioskPage'));
-const ReportsPage = lazy(() => import('./pages/ReportsPage'));
-const MonthlyReportPage = lazy(() => import('./pages/MonthlyReportPage'));
-const MasterDataPage = lazy(() => import('./pages/MasterDataPage'));
-const CalendarPage = lazy(() => import('./pages/CalendarPage'));
-const PicketSchedulePage = lazy(() => import('./pages/PicketSchedulePage'));
-const TeachingSchedulePage = lazy(() => import('./pages/TeachingSchedulePage'));
-const TeachingScheduleRecapPage = lazy(() => import('./pages/TeachingScheduleRecapPage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const CHUNK_RELOAD_KEY = 'presensiqr:chunk-reload';
+
+function isChunkLoadError(err: unknown): boolean {
+  const message =
+    err instanceof Error
+      ? `${err.name} ${err.message}`
+      : typeof err === 'string'
+        ? err
+        : String(err ?? '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|ChunkLoadError/i.test(
+    message,
+  );
+}
+
+function reloadOnceForChunkError(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.sessionStorage.getItem(CHUNK_RELOAD_KEY);
+    const now = Date.now();
+    if (raw) {
+      const parsed = JSON.parse(raw) as { at?: number; path?: string };
+      if (
+        parsed.path === window.location.pathname &&
+        typeof parsed.at === 'number' &&
+        now - parsed.at < 15_000
+      ) {
+        return false;
+      }
+    }
+    window.sessionStorage.setItem(
+      CHUNK_RELOAD_KEY,
+      JSON.stringify({ at: now, path: window.location.pathname }),
+    );
+  } catch {
+    // ignore storage restriction
+  }
+  window.location.reload();
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    reloadOnceForChunkError();
+  });
+}
+
+function lazyWithRetry<T extends ComponentType>(
+  importer: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    const delays = [250, 600];
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+      try {
+        const mod = await importer();
+        try {
+          window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+        } catch {
+          // ignore
+        }
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (!isChunkLoadError(err) || attempt === delays.length) break;
+        await new Promise((resolve) => window.setTimeout(resolve, delays[attempt]));
+      }
+    }
+    if (isChunkLoadError(lastError) && reloadOnceForChunkError()) {
+      return new Promise<{ default: T }>(() => {});
+    }
+    throw lastError;
+  });
+}
+
+const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'));
+const GuruPage = lazyWithRetry(() => import('./pages/GuruPage'));
+const GuruCardPage = lazyWithRetry(() => import('./pages/GuruCardPage'));
+const KioskPage = lazyWithRetry(() => import('./pages/KioskPage'));
+const ReportsPage = lazyWithRetry(() => import('./pages/ReportsPage'));
+const MonthlyReportPage = lazyWithRetry(() => import('./pages/MonthlyReportPage'));
+const MasterDataPage = lazyWithRetry(() => import('./pages/MasterDataPage'));
+const CalendarPage = lazyWithRetry(() => import('./pages/CalendarPage'));
+const PicketSchedulePage = lazyWithRetry(() => import('./pages/PicketSchedulePage'));
+const TeachingSchedulePage = lazyWithRetry(() => import('./pages/TeachingSchedulePage'));
+const TeachingScheduleRecapPage = lazyWithRetry(() => import('./pages/TeachingScheduleRecapPage'));
+const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
 
 export interface RouterContext {
   queryClient: typeof queryClient;
@@ -201,6 +276,7 @@ const routeTree = rootRoute.addChildren([
     makeGuardedRoute('/teaching-schedules/recap', TeachingScheduleRecapPage, ['admin', 'piket', 'kepala_madrasah'], true),
     makeGuardedRoute('/settings/school', SettingsPage, ['admin']),
     makeGuardedRoute('/settings/operational', SettingsPage, ['admin']),
+    makeGuardedRoute('/settings/subjects', SettingsPage, ['admin']),
     makeGuardedRoute('/settings/users', SettingsPage, ['admin']),
     makeGuardedRoute('/settings/security', SettingsPage, ['admin']),
     makeGuardedRoute('/academic-years', SettingsPage, ['admin']),
@@ -213,6 +289,30 @@ export const router = createRouter({
   context: { queryClient },
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
+  defaultErrorComponent: ({ error }) => {
+    const chunkErr = isChunkLoadError(error);
+    return (
+      <div style={{ padding: '2.5rem', textAlign: 'center', maxWidth: '32rem', marginInline: 'auto' }}>
+        <h1>{chunkErr ? 'Pembaruan aplikasi tersedia' : 'Terjadi gangguan memuat halaman'}</h1>
+        <p className="cell-sub" style={{ marginTop: '0.5rem' }}>
+          {chunkErr
+            ? 'Berkas halaman telah diperbarui atau koneksi terputus sesaat. Muat ulang halaman untuk melanjutkan.'
+            : error instanceof Error
+              ? error.message
+              : 'Silakan muat ulang halaman untuk melanjutkan.'}
+        </p>
+        <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', marginTop: '1.25rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.location.reload()}
+          >
+            Muat Ulang Halaman
+          </button>
+        </div>
+      </div>
+    );
+  },
 });
 
 declare module '@tanstack/react-router' {

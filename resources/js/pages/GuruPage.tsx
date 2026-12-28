@@ -2,8 +2,6 @@ import {
   CalendarCheck,
   CheckCircle,
   ClockCountdown,
-  FilePdf,
-  FileXls,
   Printer,
   UserCheck,
 } from '@phosphor-icons/react';
@@ -155,14 +153,6 @@ export default function GuruPage() {
     };
   }, [monthAttendances]);
 
-  const exportQueryString = useMemo(() => {
-    const params = new URLSearchParams({
-      type: 'daily',
-      month: selectedMonth,
-    });
-    return params.toString();
-  }, [selectedMonth]);
-
   const filtersNode = (
     <div className="panel-table-filters no-print" role="region" aria-label="Filter Presensi">
       <div className="field filter-input-period">
@@ -182,26 +172,6 @@ export default function GuruPage() {
 
   const actionsNode = (
     <div className="page-actions panel-table-actions no-print">
-      <a
-        href={`/guru/export?${exportQueryString}&format=xlsx`}
-        className="btn btn-tonal btn-sm"
-        aria-label="Unduh Excel"
-        title="Unduh Excel"
-      >
-        <md-ripple />
-        <FileXls size={16} className="icon-green" aria-hidden="true" />
-        <span>Excel</span>
-      </a>
-      <a
-        href={`/guru/export?${exportQueryString}&format=pdf`}
-        className="btn btn-sm"
-        aria-label="Unduh PDF"
-        title="Unduh PDF"
-      >
-        <md-ripple />
-        <FilePdf size={16} className="icon-red" aria-hidden="true" />
-        <span>PDF</span>
-      </a>
       <button
         type="button"
         className="btn btn-sm"

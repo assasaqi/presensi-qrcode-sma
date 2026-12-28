@@ -1,4 +1,5 @@
 import {
+  activeAcademicYearId,
   activeAcademicYearRow,
   generateUniqueQrToken,
   getSetting,
@@ -27,6 +28,7 @@ import type {
   HolidayRow,
   Role,
   StudentRow,
+  SubjectRow,
   TeacherRow,
   UserRow,
 } from '../types';
@@ -370,9 +372,10 @@ async function resolveUserIdentity(
 /** POST /users */
 export async function storeUserAction(ctx: Ctx): Promise<Response> {
   await requireUser(ctx, ['admin']);
-  const { data } = await readBody(ctx);
+  const { data, files } = await readBody(ctx);
   const input = validateUserInput(data, false);
   const identity = await resolveUserIdentity(ctx, input, null);
+  const photoUpdate = await resolveEntityPhotoUpdate(ctx, 'users', files, data, null);
   const nowIso = NOW();
   const { error } = await ctx.db.from('users').insert({
     name: identity.name,
@@ -381,11 +384,13 @@ export async function storeUserAction(ctx: Ctx): Promise<Response> {
     teacher_id: identity.teacherId,
     password_hash: await hashSecret(input.password),
     kiosk_pin_hash: input.kioskPin !== '' ? await hashSecret(input.kioskPin) : null,
+    photo_path: photoUpdate.nextPath,
     is_active: true,
     created_at: nowIso,
     updated_at: nowIso,
   });
   if (error) {
+    if (photoUpdate.uploadedPath) await removeStoredMedia(ctx, photoUpdate.uploadedPath);
     if ((error as { code?: string }).code === '23505') failure({ username: 'Nama pengguna sudah digunakan.' });
     throw new Error(error.message);
   }
@@ -399,7 +404,7 @@ export async function storeUserAction(ctx: Ctx): Promise<Response> {
 export async function updateUserAction(ctx: Ctx, userId: number): Promise<Response> {
   const actor = await requireUser(ctx, ['admin']);
   const target = await findRow<UserRow>(ctx, 'users', userId, 'Akun');
-  const { data } = await readBody(ctx);
+  const { data, files } = await readBody(ctx);
   const input = validateUserInput(data, true);
   const identity = await resolveUserIdentity(ctx, input, userId);
 
@@ -407,11 +412,13 @@ export async function updateUserAction(ctx: Ctx, userId: number): Promise<Respon
     return flashError(ctx, 'Anda tidak dapat menurunkan peran akun Super Admin Anda sendiri.');
   }
 
+  const photoUpdate = await resolveEntityPhotoUpdate(ctx, 'users', files, data, target.photo_path);
   const payload: Record<string, unknown> = {
     name: identity.name,
     username: identity.username,
     role: input.role,
     teacher_id: identity.teacherId,
+    photo_path: photoUpdate.nextPath,
     updated_at: NOW(),
   };
   if (input.password !== '') payload.password_hash = await hashSecret(input.password);
@@ -419,8 +426,12 @@ export async function updateUserAction(ctx: Ctx, userId: number): Promise<Respon
 
   const { error } = await ctx.db.from('users').update(payload).eq('id', target.id);
   if (error) {
+    if (photoUpdate.uploadedPath) await removeStoredMedia(ctx, photoUpdate.uploadedPath);
     if ((error as { code?: string }).code === '23505') failure({ username: 'Nama pengguna sudah digunakan.' });
     throw new Error(error.message);
+  }
+  if (photoUpdate.changed && target.photo_path && target.photo_path !== photoUpdate.nextPath) {
+    await removeStoredMedia(ctx, target.photo_path);
   }
   if (identity.teacherId && input.password !== '') {
     await saveTeacherEncryptedPassword(ctx, identity.teacherId, input.password);
@@ -511,13 +522,14 @@ interface ClassInput {
 }
 
 async function validateClassInput(ctx: Ctx, data: Data): Promise<ClassInput> {
-  const academicYearId = intOrNull(data.academic_year_id);
+  const providedYearId = intOrNull(data.academic_year_id);
+  const academicYearId = providedYearId ?? (await activeAcademicYearId(ctx.db));
   const name = text(data, 'name');
   const level = text(data, 'level');
   const homeroomTeacherId = intOrNull(data.homeroom_teacher_id);
   const errors: Record<string, string> = {};
 
-  if (academicYearId === null) errors.academic_year_id = 'Tahun ajaran wajib dipilih.';
+  if (academicYearId === null) errors.academic_year_id = 'Belum ada tahun ajaran aktif.';
   if (name === '') errors.name = 'Nama kelas wajib diisi.';
   else if (name.length > 40) errors.name = 'Nama kelas maksimal 40 karakter.';
   if (level === '') errors.level = 'Tingkat wajib diisi.';
@@ -647,7 +659,7 @@ async function validateTeacherInput(ctx: Ctx, data: Data, ignoreId: number | nul
 
 async function resolveEntityPhotoUpdate(
   ctx: Ctx,
-  folder: 'teachers' | 'students',
+  folder: 'teachers' | 'students' | 'users',
   files: Record<string, File>,
   data: Data,
   currentPhotoPath: string | null | undefined,
@@ -1335,4 +1347,101 @@ export async function destroyCalendarEventAction(ctx: Ctx, eventId: number): Pro
   const { error } = await ctx.db.from('calendar_events').delete().eq('id', eventId);
   if (error) throw new Error(error.message);
   return flashSuccess(ctx, 'Agenda kalender berhasil dihapus.');
+}
+
+// =====================================================================
+// Mata Pelajaran Kurikulum
+// =====================================================================
+
+interface SubjectInput {
+  curriculum: string;
+  name: string;
+  group_name: string;
+  major: string;
+  jjm: number;
+}
+
+async function validateSubjectInput(ctx: Ctx, data: Data, ignoreId: number | null): Promise<SubjectInput> {
+  const curriculum = text(data, 'curriculum');
+  const name = text(data, 'name');
+  const groupName = text(data, 'group_name') || 'Umum';
+  const major = text(data, 'major') || 'Semua';
+  const jjm = intOrNull(data.jjm);
+
+  const errors: Record<string, string> = {};
+  if (curriculum === '') errors.curriculum = 'Kurikulum wajib dipilih.';
+  else if (curriculum.length > 100) errors.curriculum = 'Kurikulum maksimal 100 karakter.';
+  if (name === '') errors.name = 'Nama mata pelajaran wajib diisi.';
+  else if (name.length > 150) errors.name = 'Nama mata pelajaran maksimal 150 karakter.';
+  if (groupName.length > 100) errors.group_name = 'Kelompok maksimal 100 karakter.';
+  if (major.length > 80) errors.major = 'Jurusan maksimal 80 karakter.';
+  if (jjm === null) errors.jjm = 'JJM wajib diisi.';
+  else if (jjm < 1 || jjm > 20) errors.jjm = 'JJM harus antara 1 sampai 20 jam.';
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const { data: existingList, error: dupErr } = await ctx.db
+    .from('subjects')
+    .select('id, name')
+    .eq('curriculum', curriculum);
+  if (dupErr) throw new Error(dupErr.message);
+  const dup = ((existingList ?? []) as { id: number; name: string }[]).find(
+    (item) => (ignoreId === null || Number(item.id) !== ignoreId) && item.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+  if (dup) failure({ name: 'Mata pelajaran sudah terdaftar pada kurikulum ini.' });
+
+  return {
+    curriculum,
+    name,
+    group_name: groupName,
+    major,
+    jjm: jjm as number,
+  };
+}
+
+/** POST /subjects */
+export async function storeSubjectAction(ctx: Ctx): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const { data } = await readBody(ctx);
+  const input = await validateSubjectInput(ctx, data, null);
+  const nowIso = NOW();
+  const { error } = await ctx.db.from('subjects').insert({
+    ...input,
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === '23505') {
+      failure({ name: 'Mata pelajaran sudah terdaftar pada kurikulum ini.' });
+    }
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Mata pelajaran ${input.name} berhasil ditambahkan.`);
+}
+
+/** PUT /subjects/:id */
+export async function updateSubjectAction(ctx: Ctx, subjectId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  await findRow<SubjectRow>(ctx, 'subjects', subjectId, 'Mata pelajaran');
+  const { data } = await readBody(ctx);
+  const input = await validateSubjectInput(ctx, data, subjectId);
+  const { error } = await ctx.db
+    .from('subjects')
+    .update({ ...input, updated_at: NOW() })
+    .eq('id', subjectId);
+  if (error) {
+    if ((error as { code?: string }).code === '23505') {
+      failure({ name: 'Mata pelajaran sudah terdaftar pada kurikulum ini.' });
+    }
+    throw new Error(error.message);
+  }
+  return flashSuccess(ctx, `Mata pelajaran ${input.name} berhasil diperbarui.`);
+}
+
+/** DELETE /subjects/:id */
+export async function destroySubjectAction(ctx: Ctx, subjectId: number): Promise<Response> {
+  await requireUser(ctx, ['admin']);
+  const existing = await findRow<SubjectRow>(ctx, 'subjects', subjectId, 'Mata pelajaran');
+  const { error } = await ctx.db.from('subjects').delete().eq('id', subjectId);
+  if (error) throw new Error(error.message);
+  return flashSuccess(ctx, `Mata pelajaran ${existing.name} berhasil dihapus.`);
 }

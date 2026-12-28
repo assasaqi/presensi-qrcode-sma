@@ -31,6 +31,7 @@ import {
   destroyHolidayAction,
   destroyRuleAction,
   destroyStudentAction,
+  destroySubjectAction,
   destroyTeacherAction,
   getTeacherPasswordAction,
   regenerateStudentQrAction,
@@ -42,6 +43,7 @@ import {
   storeHolidayAction,
   storeRuleAction,
   storeStudentAction,
+  storeSubjectAction,
   storeTeacherAction,
   storeUserAction,
   toggleStudentActiveAction,
@@ -52,6 +54,7 @@ import {
   updateHolidayAction,
   updateSchoolSettingAction,
   updateStudentAction,
+  updateSubjectAction,
   updateTeacherAction,
   updateUserAction,
   uploadSchoolLogoAction,
@@ -64,7 +67,9 @@ import {
   updatePicketScheduleAction,
 } from './actions/picket';
 import {
+  clearScheduleAction,
   destroyScheduleAction,
+  generateScheduleAction,
   storeScheduleAction,
   updateScheduleAction,
 } from './actions/schedules';
@@ -365,7 +370,7 @@ app.get('/school-logo', (c) => schoolLogoAction(c.get('ctx')));
 app.get('/photos/:target/:id', async (c) => {
   const ctx = c.get('ctx');
   const rawTarget = c.req.param('target');
-  if (rawTarget !== 'teacher' && rawTarget !== 'student') {
+  if (rawTarget !== 'teacher' && rawTarget !== 'student' && rawTarget !== 'user') {
     throw new HttpError(404, 'Foto tidak ditemukan.');
   }
   return entityPhotoAction(ctx, rawTarget, idParam(c, 'id', 'Foto tidak ditemukan.'));
@@ -473,6 +478,7 @@ app.get('/teaching-schedules', (c) => handlePage(c));
 app.get('/teaching-schedules/recap', (c) => handlePage(c));
 app.get('/settings/school', (c) => handlePage(c));
 app.get('/settings/operational', (c) => handlePage(c));
+app.get('/settings/subjects', (c) => handlePage(c));
 app.get('/settings/users', (c) => handlePage(c));
 app.get('/settings/security', (c) => handlePage(c));
 app.get('/academic-years', (c) => handlePage(c));
@@ -612,6 +618,18 @@ app.delete('/classes/:id', async (c) => {
 // Jadwal mengajar & Jadwal piket
 // =====================================================================
 
+app.post('/teaching-schedules/generate', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return generateScheduleAction(ctx);
+});
+
+app.post('/teaching-schedules/clear', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return clearScheduleAction(ctx);
+});
+
 app.post('/teaching-schedules', async (c) => {
   const ctx = c.get('ctx');
   await guard(ctx, ['admin'], true);
@@ -708,6 +726,24 @@ app.post('/users/:id/toggle-active', async (c) => {
   const ctx = c.get('ctx');
   await guard(ctx, ['admin']);
   return toggleUserActiveAction(ctx, idParam(c, 'id', 'Akun tidak ditemukan.'));
+});
+
+app.post('/subjects', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin']);
+  return storeSubjectAction(ctx);
+});
+
+app.put('/subjects/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin']);
+  return updateSubjectAction(ctx, idParam(c, 'id', 'Mata pelajaran tidak ditemukan.'));
+});
+
+app.delete('/subjects/:id', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin']);
+  return destroySubjectAction(ctx, idParam(c, 'id', 'Mata pelajaran tidak ditemukan.'));
 });
 
 app.post('/academic-years', async (c) => {

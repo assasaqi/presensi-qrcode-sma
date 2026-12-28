@@ -60,7 +60,7 @@ export default function TeachingScheduleRecapPage() {
   return (
     <>
       <Head title="Rekap Jadwal Mengajar" />
-      <style>{`@page { size: A4 portrait; margin: 0; }`}</style>
+      <style>{`@page { size: A4 portrait; margin: 20mm; @top-left { content: none; } @top-center { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -124,11 +124,11 @@ export default function TeachingScheduleRecapPage() {
           >
             <table className="report-table teaching-recap-table">
               <colgroup>
-                <col style={{ width: '3.5rem' }} />
-                <col style={{ width: '28%' }} />
+                <col style={{ width: '3rem' }} />
+                <col style={{ width: '25%' }} />
                 <col />
+                <col style={{ width: '6.5rem' }} />
                 <col style={{ width: '7.5rem' }} />
-                <col style={{ width: '10rem' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -177,9 +177,6 @@ export default function TeachingScheduleRecapPage() {
                               <div key={kelas.name} className="recap-class-group">
                                 <div className="recap-class-head">
                                   <span className="recap-class-name">{kelas.name}</span>
-                                  <span className="recap-class-hours num">
-                                    {kelas.totalHours} jam
-                                  </span>
                                 </div>
                                 <div className="recap-subject-list">
                                   {kelas.subjects.map((subject) => (
@@ -187,9 +184,11 @@ export default function TeachingScheduleRecapPage() {
                                       <span className="recap-subject-name">{subject.mapel}</span>
                                       <span className="recap-subject-meta num">
                                         {subject.hours} jam
-                                        {subject.days.length > 0
-                                          ? ` · ${subject.days.join(', ')}`
-                                          : ''}
+                                        {subject.slots && subject.slots.length > 0
+                                          ? ` · ${subject.slots.join('; ')}`
+                                          : subject.days.length > 0
+                                            ? ` · ${subject.days.join(', ')}`
+                                            : ''}
                                       </span>
                                     </div>
                                   ))}

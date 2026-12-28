@@ -6,6 +6,7 @@ import {
   serializeHoliday,
   serializeRule,
   serializeStudent,
+  serializeSubject,
   serializeTeacher,
   serializeUser,
 } from '../serialize';
@@ -14,12 +15,13 @@ import type {
   AttendanceRuleRow,
   HolidayRow,
   StudentRow,
+  SubjectRow,
   UserRow,
 } from '../types';
 import { baseProps, loadClasses, loadTeachersForMaster, mapClass } from './shared';
 
 export type MasterTab = 'students' | 'teachers' | 'classes' | 'cards';
-export type SettingsTab = 'school' | 'operational' | 'users' | 'security' | 'holidays' | 'rules' | 'academic-years';
+export type SettingsTab = 'school' | 'operational' | 'subjects' | 'users' | 'security' | 'holidays' | 'rules' | 'academic-years';
 
 async function loadAcademicYears(ctx: Ctx, activeOnly = false): Promise<AcademicYearRow[]> {
   return selectAll<AcademicYearRow>(() => {
@@ -108,12 +110,15 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
 }
 
 export async function renderSettings(ctx: Ctx, tab: SettingsTab): Promise<Record<string, unknown>> {
-  const [academicYears, rulesRes, holidaysRes, usersRes, teachers] = await Promise.all([
+  const [academicYears, rulesRes, holidaysRes, usersRes, teachers, subjects] = await Promise.all([
     loadAcademicYears(ctx),
     ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
     selectAll<HolidayRow>(() => ctx.db.from('holidays').select('*').order('date').order('id') as never),
     selectAll<UserRow>(() => ctx.db.from('users').select('*').order('role').order('name').order('id') as never),
     loadTeachersForMaster(ctx),
+    selectAll<SubjectRow>(() =>
+      ctx.db.from('subjects').select('*').order('curriculum').order('group_name').order('name').order('id') as never,
+    ),
   ]);
 
   const base = await baseProps(ctx);
@@ -125,5 +130,6 @@ export async function renderSettings(ctx: Ctx, tab: SettingsTab): Promise<Record
     holidays: holidaysRes.map(serializeHoliday),
     users: usersRes.map(serializeUser),
     teachers: teachers.map((t) => serializeTeacher(t, false)),
+    subjects: subjects.map(serializeSubject),
   };
 }

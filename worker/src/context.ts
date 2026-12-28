@@ -1,5 +1,6 @@
 import { generateShortQrToken, randomToken, sha256Hex } from './crypto';
 import { getDb, unwrap, type Db } from './db';
+import { resolveEntityPhotoUrl } from './serialize';
 import { nowInTz } from './time';
 import type { AuthUser, Env, PageResult, Role, SchoolSettingRow, UserRow } from './types';
 
@@ -206,17 +207,23 @@ export async function loadTeacherAccess(
   role: Role,
   teacherId: number | null,
   timezoneHint?: string | null,
-): Promise<{ additionalTasks: string[]; isStudentPicketToday: boolean }> {
-  if (!teacherId) return { additionalTasks: [], isStudentPicketToday: false };
-  const { data } = await db.from('teachers').select('additional_tasks, is_active').eq('id', teacherId).maybeSingle();
-  if (!data || !data.is_active) return { additionalTasks: [], isStudentPicketToday: false };
+): Promise<{ additionalTasks: string[]; isStudentPicketToday: boolean; photoUrl: string | null }> {
+  if (!teacherId) return { additionalTasks: [], isStudentPicketToday: false, photoUrl: null };
+  const { data } = await db
+    .from('teachers')
+    .select('additional_tasks, photo_path, updated_at, is_active')
+    .eq('id', teacherId)
+    .maybeSingle();
+  if (!data || !data.is_active) return { additionalTasks: [], isStudentPicketToday: false, photoUrl: null };
 
   const additionalTasks = parseAdditionalTasks((data as { additional_tasks?: unknown }).additional_tasks);
   const canCheckPicket = role === 'guru' || role === 'wali_kelas';
   const isStudentPicketToday = canCheckPicket
     ? await hasStudentPicketScheduleToday(db, teacherId, timezoneHint)
     : false;
-  return { additionalTasks, isStudentPicketToday };
+  const row = data as { photo_path?: string | null; updated_at?: string | null };
+  const photoUrl = resolveEntityPhotoUrl('teacher', teacherId, row.photo_path, row.updated_at);
+  return { additionalTasks, isStudentPicketToday, photoUrl };
 }
 
 async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
@@ -225,7 +232,7 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
   const id = await sha256Hex(token);
   const { data, error } = await ctx.db
     .from('sessions')
-    .select('id, expires_at, users(id, name, username, role, teacher_id, kiosk_pin_hash, is_active)')
+    .select('id, expires_at, users(id, name, username, role, teacher_id, kiosk_pin_hash, photo_path, updated_at, is_active)')
     .eq('id', id)
     .maybeSingle();
   if (error || !data) return null;
@@ -245,12 +252,16 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
     ctx.cookies.push(sessionCookie(token, ctx.secure));
   }
 
-  const userRow = row as Pick<UserRow, 'id' | 'name' | 'username' | 'role' | 'teacher_id' | 'kiosk_pin_hash' | 'is_active'>;
+  const userRow = row as Pick<
+    UserRow,
+    'id' | 'name' | 'username' | 'role' | 'teacher_id' | 'kiosk_pin_hash' | 'photo_path' | 'updated_at' | 'is_active'
+  >;
   const teacherId = userRow.teacher_id ? Number(userRow.teacher_id) : null;
   const [homerooms, teacherAccess] = await Promise.all([
     userRow.role === 'wali_kelas' ? homeroomClassIds(ctx.db, teacherId) : Promise.resolve([]),
     loadTeacherAccess(ctx.db, userRow.role, teacherId),
   ]);
+  const userPhotoUrl = resolveEntityPhotoUrl('user', Number(userRow.id), userRow.photo_path, userRow.updated_at);
 
   return {
     id: Number(userRow.id),
@@ -259,6 +270,7 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
     role: userRow.role,
     teacher_id: teacherId,
     kiosk_pin_hash: userRow.kiosk_pin_hash,
+    photoUrl: userPhotoUrl ?? teacherAccess.photoUrl ?? null,
     is_active: Boolean(userRow.is_active),
     homeroomClassIds: homerooms,
     additionalTasks: teacherAccess.additionalTasks,

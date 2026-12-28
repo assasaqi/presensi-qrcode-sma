@@ -3,6 +3,7 @@ import type { AttendanceRule } from '../types/attendance';
 import {
   buildOperationalSummary,
   buildTeachingSlotRanges,
+  computeOperationalSlotCount,
   getOperationalDays,
   resolveAttendanceRule,
   resolvePicketDayHours,
@@ -89,5 +90,16 @@ describe('operationalSlots helper', () => {
       jamMasuk: '06:45',
       jamPulang: '11:30',
     });
+  });
+
+  it('menghitung jumlah slot jam harian dari aturan jam masuk dan mulai pulang', () => {
+    expect(computeOperationalSlotCount([baseStudentRule], [1, 2, 3, 4, 5])).toBe(8);
+    expect(
+      computeOperationalSlotCount(
+        [{ ...baseStudentRule, checkInTime: '07:00:00', checkOutStartTime: '14:30:00' }],
+        [1, 2, 3, 4, 5],
+      ),
+    ).toBe(10);
+    expect(computeOperationalSlotCount([], [1, 2, 3, 4, 5])).toBe(8);
   });
 });

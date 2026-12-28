@@ -7,10 +7,10 @@ import {
   DownloadSimple,
   Eye,
   EyeSlash,
-  FilePdf,
   Key,
   PencilSimple,
   Plus,
+  Printer,
   Prohibit,
   Shuffle,
   Trash,
@@ -769,12 +769,12 @@ export default function MasterDataPage() {
                 className="btn btn-sm"
                 disabled={cardEntities.length === 0}
                 onClick={() => setPrintPreviewOpen(true)}
-                aria-label="Pratinjau PDF Kartu QR"
-                title="Pratinjau PDF Kartu QR"
+                aria-label="Cetak Kartu QR"
+                title="Cetak Kartu QR"
               >
                 <md-ripple />
-                <FilePdf size={16} className="icon-red" aria-hidden="true" />
-                <span>Pratinjau PDF</span>
+                <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                <span>Cetak</span>
               </button>
             </div>
           )}
@@ -1456,7 +1456,7 @@ export default function MasterDataPage() {
 
         {printPreviewOpen && (
           <>
-            <style>{`@page { size: A4 portrait; margin: 0; }`}</style>
+            <style>{`@page { size: A4 portrait; margin: 10mm 15mm; @top-left { content: none; } @top-center { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }`}</style>
             <div className="print-only-qr-cards" aria-hidden="true">
               {cardEntities.map((card) => {
                 const nameCompact = cardCompactClass(card.name, 22, 32);
@@ -1958,22 +1958,6 @@ export default function MasterDataPage() {
       >
         <form onSubmit={submitClass}>
           <div className="form-stack">
-            <div className="field">
-              <label htmlFor="cl-year">Tahun Ajaran</label>
-              <select
-                id="cl-year"
-                className="control-input"
-                value={classForm.data.academic_year_id}
-                onChange={(e) => classForm.setData('academic_year_id', e.target.value)}
-                required
-              >
-                {academicYears.map((y) => (
-                  <option key={y.id} value={String(y.id)}>
-                    {y.name} ({y.semester})
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="cl-name">Nama Kelas</label>

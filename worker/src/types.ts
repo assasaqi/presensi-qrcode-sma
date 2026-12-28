@@ -65,7 +65,9 @@ export interface UserRow {
   role: Role;
   teacher_id: number | null;
   kiosk_pin_hash: string | null;
+  photo_path?: string | null;
   is_active: boolean;
+  updated_at?: string;
 }
 
 export interface ClassRow {
@@ -157,6 +159,17 @@ export interface TeachingScheduleRow {
   keterangan: string | null;
 }
 
+export interface SubjectRow {
+  id: number;
+  curriculum: string;
+  name: string;
+  group_name: string;
+  major: string;
+  jjm: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface TeacherPicketScheduleRow {
   id: number;
   academic_year_id?: number;
@@ -174,6 +187,7 @@ export interface AuthUser {
   role: Role;
   teacher_id: number | null;
   kiosk_pin_hash: string | null;
+  photoUrl?: string | null;
   is_active: boolean;
   homeroomClassIds: number[];
   additionalTasks: string[];

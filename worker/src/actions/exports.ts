@@ -635,10 +635,17 @@ export async function schoolLogoAction(ctx: Ctx): Promise<Response> {
   });
 }
 
-/** GET /photos/:target/:id — layani foto profil guru/siswa (terautentikasi). */
-export async function entityPhotoAction(ctx: Ctx, target: 'teacher' | 'student', id: number): Promise<Response> {
+/** GET /photos/:target/:id — layani foto profil guru/siswa/akun (terautentikasi). */
+export async function entityPhotoAction(
+  ctx: Ctx,
+  target: 'teacher' | 'student' | 'user',
+  id: number,
+): Promise<Response> {
   const user = await requireUser(ctx);
-  const table = target === 'teacher' ? 'teachers' : 'students';
+  if (target === 'user' && user.role !== 'admin' && Number(user.id) !== id) {
+    throw new HttpError(403, 'Anda tidak berwenang mengakses foto akun lain.');
+  }
+  const table = target === 'teacher' ? 'teachers' : target === 'student' ? 'students' : 'users';
   const selectCols = target === 'student' ? 'photo_path, class_id' : 'photo_path';
   const { data, error } = await ctx.db.from(table).select(selectCols).eq('id', id).maybeSingle();
   if (error) throw new Error(error.message);
