@@ -23,6 +23,7 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PhotoUploadField } from '../components/PhotoUploadField';
 import { QrCodeImage } from '../components/QrCodeImage';
 import { RowActionMenu } from '../components/RowActionMenu';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { downloadQrCardImage } from '../services/qrCardCanvas';
 import { renderQrToDataUrl } from '../services/qrCodeRender';
@@ -622,6 +623,22 @@ export default function MasterDataPage() {
           ? 'Data Kelas'
           : 'Kartu QR';
 
+  const pageSubtitle = isWali
+    ? 'Cetak dan unduh kartu QR siswa perwalian'
+    : tab === 'students'
+      ? 'Kelola data pokok siswa aktif, NISN, dan kelas perwalian'
+      : tab === 'teachers'
+        ? 'Kelola data guru, jabatan, tugas tambahan, dan akun presensi'
+        : tab === 'classes'
+          ? 'Kelola daftar kelas dan wali kelas pada tahun ajaran aktif'
+          : 'Cetak dan unduh kartu QR presensi guru maupun siswa';
+
+  const hasHeaderActions =
+    (!isWali && tab === 'students') ||
+    (!isWali && tab === 'teachers' && !isWakaOnly) ||
+    (!isWali && tab === 'classes') ||
+    tab === 'cards';
+
   return (
     <>
       <Head title={pageTitle} />
@@ -630,153 +647,156 @@ export default function MasterDataPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">{pageTitle}</h1>
+            <p className="page-subtitle">{pageSubtitle}</p>
           </div>
-          {!isWali && tab === 'students' && (
-            <div className="page-actions panel-table-actions">
-              <a
-                href="/import-template/students"
-                className="btn btn-sm"
-                aria-label="Unduh Template Excel Siswa"
-                title="Template Excel"
-              >
-                <md-ripple />
-                <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
-                <span>Template Excel</span>
-              </a>
+          {hasHeaderActions && (
+            <TopbarPageActions ariaLabel={`Aksi ${pageTitle}`}>
+              {!isWali && tab === 'students' && (
+                <>
+                  <a
+                    href="/import-template/students"
+                    className="btn btn-sm"
+                    aria-label="Unduh Template Excel Siswa"
+                    title="Template Excel"
+                  >
+                    <md-ripple />
+                    <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                    <span>Template Excel</span>
+                  </a>
 
-              <input
-                ref={studentImportRef}
-                type="file"
-                accept=".xlsx,.csv"
-                className="visually-hidden"
-                onChange={(e) => handleImportUpload('students', e.currentTarget)}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => studentImportRef.current?.click()}
-                aria-label="Impor Excel atau CSV Siswa"
-                title="Impor Excel/CSV"
-              >
-                <md-ripple />
-                <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
-                <span>Impor</span>
-              </button>
+                  <input
+                    ref={studentImportRef}
+                    type="file"
+                    accept=".xlsx,.csv"
+                    className="visually-hidden"
+                    onChange={(e) => handleImportUpload('students', e.currentTarget)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => studentImportRef.current?.click()}
+                    aria-label="Impor Excel atau CSV Siswa"
+                    title="Impor Excel/CSV"
+                  >
+                    <md-ripple />
+                    <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                    <span>Impor</span>
+                  </button>
 
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setCarryOverType('students')}
-                aria-label="Tarik Data Siswa dari Periode Sebelumnya"
-                title="Tarik Data Siswa"
-              >
-                <md-ripple />
-                <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
-                <span>Tarik Data</span>
-              </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setCarryOverType('students')}
+                    aria-label="Tarik Data Siswa dari Periode Sebelumnya"
+                    title="Tarik Data Siswa"
+                  >
+                    <md-ripple />
+                    <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+                    <span>Tarik Data</span>
+                  </button>
 
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={openStudentCreate}
-                aria-label="Tambah Siswa"
-                title="Tambah Siswa"
-              >
-                <md-ripple />
-                <Plus size={16} aria-hidden="true" />
-                <span>Tambah Siswa</span>
-              </button>
-            </div>
-          )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={openStudentCreate}
+                    aria-label="Tambah Siswa"
+                    title="Tambah Siswa"
+                  >
+                    <md-ripple />
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Tambah Siswa</span>
+                  </button>
+                </>
+              )}
 
-          {!isWali && tab === 'teachers' && !isWakaOnly && (
-            <div className="page-actions panel-table-actions">
-              <a
-                href="/import-template/teachers"
-                className="btn btn-sm"
-                aria-label="Unduh Template Excel Guru"
-                title="Template Excel"
-              >
-                <md-ripple />
-                <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
-                <span>Template Excel</span>
-              </a>
+              {!isWali && tab === 'teachers' && !isWakaOnly && (
+                <>
+                  <a
+                    href="/import-template/teachers"
+                    className="btn btn-sm"
+                    aria-label="Unduh Template Excel Guru"
+                    title="Template Excel"
+                  >
+                    <md-ripple />
+                    <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                    <span>Template Excel</span>
+                  </a>
 
-              <input
-                ref={teacherImportRef}
-                type="file"
-                accept=".xlsx,.csv"
-                className="visually-hidden"
-                onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => teacherImportRef.current?.click()}
-                aria-label="Impor Excel atau CSV Guru"
-                title="Impor Excel/CSV"
-              >
-                <md-ripple />
-                <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
-                <span>Impor</span>
-              </button>
+                  <input
+                    ref={teacherImportRef}
+                    type="file"
+                    accept=".xlsx,.csv"
+                    className="visually-hidden"
+                    onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => teacherImportRef.current?.click()}
+                    aria-label="Impor Excel atau CSV Guru"
+                    title="Impor Excel/CSV"
+                  >
+                    <md-ripple />
+                    <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                    <span>Impor</span>
+                  </button>
 
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={openTeacherCreate}
-                aria-label="Tambah Guru"
-                title="Tambah Guru"
-              >
-                <md-ripple />
-                <Plus size={16} aria-hidden="true" />
-                <span>Tambah Guru</span>
-              </button>
-            </div>
-          )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={openTeacherCreate}
+                    aria-label="Tambah Guru"
+                    title="Tambah Guru"
+                  >
+                    <md-ripple />
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Tambah Guru</span>
+                  </button>
+                </>
+              )}
 
-          {!isWali && tab === 'classes' && (
-            <div className="page-actions panel-table-actions">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setCarryOverType('classes')}
-                aria-label="Tarik Data Kelas dari Periode Sebelumnya"
-                title="Tarik Data Kelas"
-              >
-                <md-ripple />
-                <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
-                <span>Tarik Data</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={openClassCreate}
-                aria-label="Tambah Kelas"
-                title="Tambah Kelas"
-              >
-                <md-ripple />
-                <Plus size={16} aria-hidden="true" />
-                <span>Tambah Kelas</span>
-              </button>
-            </div>
-          )}
+              {!isWali && tab === 'classes' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setCarryOverType('classes')}
+                    aria-label="Tarik Data Kelas dari Periode Sebelumnya"
+                    title="Tarik Data Kelas"
+                  >
+                    <md-ripple />
+                    <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+                    <span>Tarik Data</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={openClassCreate}
+                    aria-label="Tambah Kelas"
+                    title="Tambah Kelas"
+                  >
+                    <md-ripple />
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Tambah Kelas</span>
+                  </button>
+                </>
+              )}
 
-          {tab === 'cards' && (
-            <div className="page-actions panel-table-actions">
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={cardEntities.length === 0}
-                onClick={() => setPrintPreviewOpen(true)}
-                aria-label="Cetak Kartu QR"
-                title="Cetak Kartu QR"
-              >
-                <md-ripple />
-                <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                <span>Cetak</span>
-              </button>
-            </div>
+              {tab === 'cards' && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={cardEntities.length === 0}
+                  onClick={() => setPrintPreviewOpen(true)}
+                  aria-label="Cetak Kartu QR"
+                  title="Cetak Kartu QR"
+                >
+                  <md-ripple />
+                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                  <span>Cetak</span>
+                </button>
+              )}
+            </TopbarPageActions>
           )}
         </div>
 
@@ -1598,8 +1618,8 @@ export default function MasterDataPage() {
             />
           </div>
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setStudentModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={studentForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setStudentModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={studentForm.processing}>
               <span>{studentForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
@@ -1823,8 +1843,8 @@ export default function MasterDataPage() {
             </div>
           </div>
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setTeacherModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={teacherForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setTeacherModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={teacherForm.processing}>
               <span>{teacherForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
@@ -1898,8 +1918,8 @@ export default function MasterDataPage() {
             </div>
           </div>
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setAccountModalTeacher(null)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={teacherAccountForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setAccountModalTeacher(null)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={teacherAccountForm.processing}>
               <span>{teacherAccountForm.processing ? 'Membuat...' : 'Buat Akun'}</span>
             </button>
           </div>
@@ -1943,8 +1963,8 @@ export default function MasterDataPage() {
             </div>
           </div>
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setResetModalTeacher(null)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={resetPasswordForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setResetModalTeacher(null)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={resetPasswordForm.processing}>
               <span>{resetPasswordForm.processing ? 'Menyimpan...' : 'Simpan Password'}</span>
             </button>
           </div>
@@ -2004,8 +2024,8 @@ export default function MasterDataPage() {
             </div>
           </div>
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setClassModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={classForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setClassModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={classForm.processing}>
               <span>{classForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
@@ -2019,12 +2039,12 @@ export default function MasterDataPage() {
       >
         <p style={{ margin: 0 }}>{confirmState?.message}</p>
         <div className="dialog-footer dialog-footer-inline">
-          <button type="button" className="btn" onClick={() => setConfirmState(null)}>
+          <button type="button" className="btn btn-sm" onClick={() => setConfirmState(null)}>
             Batal
           </button>
           <button
             type="button"
-            className={confirmState?.danger ? 'btn btn-danger' : 'btn btn-primary'}
+            className={confirmState?.danger ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm'}
             onClick={() => {
               const fn = confirmState?.onConfirm;
               setConfirmState(null);
@@ -2043,7 +2063,7 @@ export default function MasterDataPage() {
       >
         <p style={{ margin: 0 }}>{importError}</p>
         <div className="dialog-footer" style={{ paddingInline: 0, paddingBlockEnd: 0, marginTop: '1.15rem', border: 0 }}>
-          <button type="button" className="btn btn-primary" onClick={() => setImportError(null)}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setImportError(null)}>
             Tutup
           </button>
         </div>

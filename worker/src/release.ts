@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.9.0',
-  releasedAt: '28 Desember 2026',
+  version: '2.10.0',
+  releasedAt: '29 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Tampilan Kartu QR 2 sisi tetap berdampingan 1 baris di mobile dengan penskalaan otomatis tanpa mengubah ukuran cetak PDF',
-    'Fitur Hapus Akun Pengguna oleh Super Admin pada Pengaturan Akun (memutus sesi & menjaga riwayat presensi/audit log)',
-    'Penyesuaian daftar mata pelajaran jenjang SMA (Kurikulum Merdeka & Kurikulum 2013 SMA)',
+    'Penambahan subjudul deskripsi halaman serta penempatan tombol aksi & tab Pengaturan ke navbar tengah pada desktop (dengan tombol gulir ‹ / ›, fade tepi, dan fallback responsif di mobile)',
+    'Kolom Foto (EntityAvatar) pada Dashboard & Pemindai QR, bar progres horizontal % Kehadiran di Rekap Bulanan, serta perapian frame Pemindai QR dan kontrol Kalender',
+    'Penyeragaman ukuran tombol ringkas (btn-sm), penghapusan tanda redundan pada Audit Log, dan pembersihan badge tabel',
   ],
 } as const;
 

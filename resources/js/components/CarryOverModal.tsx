@@ -266,13 +266,13 @@ export function CarryOverModal({
         </div>
 
         <div className="dialog-footer dialog-footer-inline">
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn btn-sm" onClick={onClose}>
             Batal
           </button>
           {previousYears.length > 0 && (
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               disabled={submitting || loading || selectedIds.length === 0}
             >
               <ArrowsDownUp size={15} aria-hidden="true" />

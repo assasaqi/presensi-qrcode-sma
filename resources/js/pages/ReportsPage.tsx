@@ -17,6 +17,7 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { StatusTag } from '../components/StatusTag';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import {
   MONTH_SHORT,
@@ -161,11 +162,11 @@ function buildLogChanges(log: AttendanceLog) {
       const oldText = formatLogValue(key, oldValues?.[key]);
       const newText = formatLogValue(key, newValues?.[key]);
       if (oldText === newText) continue;
-      changes.push({ key, label, oldText, newText, hasOld: true });
+      changes.push({ key, label, oldText, newText, hasOld: oldText !== '—' });
     } else if (hasNewKey) {
       changes.push({ key, label, oldText: '', newText: formatLogValue(key, newValues?.[key]), hasOld: false });
     } else if (hasOldKey) {
-      changes.push({ key, label, oldText: formatLogValue(key, oldValues?.[key]), newText: '—', hasOld: true });
+      changes.push({ key, label, oldText: formatLogValue(key, oldValues?.[key]), newText: '—', hasOld: false });
     }
   }
   return changes;
@@ -584,9 +585,16 @@ export default function ReportsPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">{pageHeading}</h1>
+            <p className="page-subtitle">
+              {tab === 'logs'
+                ? 'Jejak perubahan data presensi, koreksi admin, dan penutupan alpa otomatis'
+                : isTeacher
+                  ? 'Catatan presensi harian masuk, pulang, dan ketidakhadiran guru'
+                  : 'Catatan presensi harian masuk, pulang, dan ketidakhadiran siswa'}
+            </p>
           </div>
           {tab === 'daily' && (
-            <div className="page-actions panel-table-actions">
+            <TopbarPageActions ariaLabel="Aksi laporan harian">
               <button
                 type="button"
                 className="btn btn-sm"
@@ -610,7 +618,7 @@ export default function ReportsPage() {
                   <span>Generate Alpa</span>
                 </button>
               )}
-            </div>
+            </TopbarPageActions>
           )}
         </div>
 
@@ -792,10 +800,6 @@ export default function ReportsPage() {
                   Jejak audit input manual, koreksi admin, dan penutupan alpa otomatis
                 </div>
               </div>
-              <span className="status-tag" data-tone="neutral">
-                <ClockCounterClockwise size={13} className="icon-purple" aria-hidden="true" />
-                <span className="num">{filteredLogs.length} dari {logs.length} entri</span>
-              </span>
             </div>
 
             <div className="audit-log-toolbar no-print">
@@ -934,7 +938,7 @@ export default function ReportsPage() {
         <div className="dialog-footer dialog-footer-inline">
           <button
             type="button"
-            className="btn"
+            className="btn btn-sm"
             disabled={generatingAlpa}
             onClick={() => setAlpaConfirmOpen(false)}
           >
@@ -942,7 +946,7 @@ export default function ReportsPage() {
           </button>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             disabled={generatingAlpa}
             onClick={handleGenerateAlpa}
           >
@@ -966,7 +970,7 @@ export default function ReportsPage() {
           <>
             <button
               type="button"
-              className="btn"
+              className="btn btn-sm"
               onClick={closeAttendanceDialog}
               disabled={savingAttendance}
             >
@@ -975,7 +979,7 @@ export default function ReportsPage() {
             <button
               type="submit"
               form="attendance-form"
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               disabled={savingAttendance}
             >
               <md-ripple />

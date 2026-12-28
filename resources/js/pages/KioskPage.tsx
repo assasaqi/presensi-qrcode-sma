@@ -16,6 +16,7 @@ import {
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useKioskShell } from '../components/AuthenticatedLayout';
+import { EntityAvatar, resolveRecordDisplay } from '../components/EntityAvatar';
 import { NativeDialog } from '../components/NativeDialog';
 import { StatusTag } from '../components/StatusTag';
 import { Head, usePage } from '../lib/navigation';
@@ -79,7 +80,7 @@ export default function KioskPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
-  const { kioskLocked, setKioskLocked, registerUnlockHandler, topbarAccessorySlot } = useKioskShell();
+  const { kioskLocked, setKioskLocked, registerUnlockHandler, topbarCenterSlot } = useKioskShell();
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [unlockCredential, setUnlockCredential] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -528,12 +529,13 @@ export default function KioskPage() {
     <>
       <Head title="Pemindai QR" />
 
-      {topbarAccessorySlot ? createPortal(kioskTopbarControls, topbarAccessorySlot) : null}
+      {topbarCenterSlot ? createPortal(kioskTopbarControls, topbarCenterSlot) : null}
 
       <div className="kiosk-stage">
         <div className="page-header">
           <div>
             <h1 className="page-title">Pemindai QR</h1>
+            <p className="page-subtitle">Pindai kartu QR untuk mencatat presensi masuk dan pulang</p>
           </div>
         </div>
 
@@ -656,7 +658,7 @@ export default function KioskPage() {
             </div>
           </section>
 
-          <section className="panel-table kiosk-log-card" aria-label="Riwayat Pemindaian Hari Ini">
+          <section className="panel-table kiosk-log-card mobile-card-table" aria-label="Riwayat Pemindaian Hari Ini">
             <div className="panel-table-head">
               <div>
                 <h2 className="panel-table-title">Kehadiran Hari Ini</h2>
@@ -669,6 +671,7 @@ export default function KioskPage() {
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
+                    <th scope="col" className="col-photo">Foto</th>
                     <th scope="col" className="col-name-wide">Nama</th>
                     <th scope="col">Peran</th>
                     <th scope="col">Masuk</th>
@@ -679,26 +682,26 @@ export default function KioskPage() {
                 <tbody>
                   {todayAttendances.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
                         Belum ada pemindaian hari ini.
                       </td>
                     </tr>
                   ) : (
                     todayAttendances.map((rec, idx) => {
-                      const isTeacher = rec.attendableType === 'teacher';
-                      const teacher = isTeacher ? teacherMap.get(rec.attendableId) : undefined;
-                      const student = !isTeacher ? studentMap.get(rec.attendableId) : undefined;
-                      const className = student ? classMap.get(student.classId)?.name ?? '-' : null;
+                      const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
                       return (
                         <tr key={rec.id}>
                           <td className="num">{idx + 1}</td>
+                          <td className="col-photo">
+                            <EntityAvatar photoUrl={display.photoUrl} name={display.name} />
+                          </td>
                           <td className="col-name-wide">
                             <div className="cell-two-lines" style={{ fontWeight: 600 }}>
-                              {teacher?.name ?? student?.name ?? `#${rec.attendableId}`}
+                              {display.name}
                             </div>
-                            {className && <div className="cell-sub cell-two-lines">{className}</div>}
+                            {display.className && <div className="cell-sub cell-two-lines">{display.className}</div>}
                           </td>
-                          <td>{isTeacher ? 'Guru' : 'Siswa'}</td>
+                          <td>{display.roleLabel}</td>
                           <td className="num">{rec.checkIn ?? '-'}</td>
                           <td className="num">{rec.checkOut ?? '-'}</td>
                           <td>
@@ -710,6 +713,44 @@ export default function KioskPage() {
                   )}
                 </tbody>
               </table>
+            </div>
+
+            <div className="mobile-record-list" aria-label="Riwayat pemindaian hari ini versi mobile">
+              {todayAttendances.length === 0 ? (
+                <div className="mobile-record-card">
+                  <p className="cell-sub" style={{ margin: 0, textAlign: 'center' }}>
+                    Belum ada pemindaian hari ini.
+                  </p>
+                </div>
+              ) : (
+                todayAttendances.map((rec) => {
+                  const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
+                  return (
+                    <article className="mobile-record-card" key={`km-${rec.id}`}>
+                      <div className="mobile-record-head">
+                        <div className="mobile-record-person">
+                          <EntityAvatar photoUrl={display.photoUrl} name={display.name} size="sm" />
+                          <div style={{ minInlineSize: 0 }}>
+                            <p className="mobile-record-title">{display.name}</p>
+                            <p className="mobile-record-sub">{display.mobileSubLabel}</p>
+                          </div>
+                        </div>
+                        <StatusTag status={rec.status} />
+                      </div>
+                      <dl className="mobile-record-meta">
+                        <div>
+                          <dt>Masuk</dt>
+                          <dd className="num">{rec.checkIn ?? '-'}</dd>
+                        </div>
+                        <div>
+                          <dt>Pulang</dt>
+                          <dd className="num">{rec.checkOut ?? '-'}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  );
+                })
+              )}
             </div>
           </section>
         </div>
@@ -757,7 +798,7 @@ export default function KioskPage() {
             >
               Batal
             </button>
-            <button type="submit" className="btn btn-primary" disabled={verifyingUnlock}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={verifyingUnlock}>
               <md-ripple />
               <span>{verifyingUnlock ? 'Memeriksa...' : 'Buka Kunci'}</span>
             </button>

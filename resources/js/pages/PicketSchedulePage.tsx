@@ -1,10 +1,11 @@
-import { ArrowsDownUp, CalendarDots, PencilSimple, Plus, Printer, Trash } from '@phosphor-icons/react';
+import { ArrowsDownUp, PencilSimple, Plus, Printer, Trash } from '@phosphor-icons/react';
 import { FormEvent, useMemo, useState } from 'react';
 import { CarryOverModal } from '../components/CarryOverModal';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { TimePickerInput } from '../components/TimePickerInput';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { DAY_LABELS, getOperationalDays, resolvePicketDayHours } from '../services/operationalSlots';
@@ -240,8 +241,11 @@ export default function PicketSchedulePage() {
         />
 
         <div className="page-header no-print">
-          <h1 className="page-title">Jadwal Piket</h1>
-          <div className="page-actions panel-table-actions">
+          <div>
+            <h1 className="page-title">Jadwal Piket</h1>
+            <p className="page-subtitle">Atur pembagian guru piket pada setiap hari operasional</p>
+          </div>
+          <TopbarPageActions ariaLabel="Aksi jadwal piket">
             <button type="button" className="btn btn-tonal btn-sm" onClick={() => window.print()}>
               <Printer size={16} className="icon-indigo" aria-hidden="true" />
               <span>Cetak</span>
@@ -252,7 +256,7 @@ export default function PicketSchedulePage() {
                 <span>Tarik Data</span>
               </button>
             )}
-          </div>
+          </TopbarPageActions>
         </div>
 
         <div className="schedule-toolbar no-print">
@@ -274,10 +278,6 @@ export default function PicketSchedulePage() {
         <section className="panel-table picket-panel" aria-label="Jadwal piket guru mingguan">
           <div className="panel-table-head">
             <h2 className="panel-table-title">Jadwal Piket Mingguan</h2>
-            <span className="status-tag" data-tone="neutral">
-              <CalendarDots size={14} className="icon-teal" aria-hidden="true" />
-              <span className="num">{schedules.length} penugasan</span>
-            </span>
           </div>
 
           <div
@@ -536,10 +536,10 @@ export default function PicketSchedulePage() {
           </div>
 
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setModalOpen(false)}>
+            <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}>
               Batal
             </button>
-            <button type="submit" className="btn btn-primary" disabled={form.processing}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={form.processing}>
               <span>{form.processing ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
@@ -553,12 +553,12 @@ export default function PicketSchedulePage() {
       >
         <p style={{ margin: 0 }}>{confirmState?.message}</p>
         <div className="dialog-footer dialog-footer-inline">
-          <button type="button" className="btn" onClick={() => setConfirmState(null)}>
+          <button type="button" className="btn btn-sm" onClick={() => setConfirmState(null)}>
             Batal
           </button>
           <button
             type="button"
-            className={confirmState?.danger ? 'btn btn-danger' : 'btn btn-primary'}
+            className={confirmState?.danger ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm'}
             onClick={() => {
               const fn = confirmState?.onConfirm;
               setConfirmState(null);

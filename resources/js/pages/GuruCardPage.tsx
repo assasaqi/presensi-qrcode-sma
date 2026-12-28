@@ -1,5 +1,6 @@
 import { DownloadSimple } from '@phosphor-icons/react';
 import { QrCodeImage } from '../components/QrCodeImage';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, usePage } from '../lib/navigation';
 import { downloadQrCardImage } from '../services/qrCardCanvas';
 import { SharedPageProps, Teacher } from '../types/attendance';
@@ -56,19 +57,20 @@ export default function GuruCardPage() {
         <div className="page-header">
           <div>
             <h1 className="page-title">Kartu QR Saya</h1>
+            <p className="page-subtitle">Unduh atau pindai kartu QR pribadi Anda di perangkat pemindai</p>
           </div>
-          <div className="page-actions">
+          <TopbarPageActions ariaLabel="Aksi kartu QR saya">
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               onClick={handleDownloadJpg}
               aria-label="Unduh kartu QR format JPG"
               title="Unduh kartu QR format JPG"
             >
-              <DownloadSimple size={18} aria-hidden="true" />
+              <DownloadSimple size={16} aria-hidden="true" />
               <span>Unduh JPG</span>
             </button>
-          </div>
+          </TopbarPageActions>
         </div>
 
         <section className="panel-table" aria-label="Kartu QR Saya">

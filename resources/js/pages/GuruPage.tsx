@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { StatusTag } from '../components/StatusTag';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import {
   formatDisplayDate,
@@ -171,19 +172,17 @@ export default function GuruPage() {
   );
 
   const actionsNode = (
-    <div className="page-actions panel-table-actions no-print">
-      <button
-        type="button"
-        className="btn btn-sm"
-        onClick={() => window.print()}
-        aria-label="Cetak Presensi"
-        title="Cetak"
-      >
-        <md-ripple />
-        <Printer size={16} className="icon-indigo" aria-hidden="true" />
-        <span>Cetak</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      className="btn btn-sm"
+      onClick={() => window.print()}
+      aria-label="Cetak Presensi"
+      title="Cetak"
+    >
+      <md-ripple />
+      <Printer size={16} className="icon-indigo" aria-hidden="true" />
+      <span>Cetak</span>
+    </button>
   );
 
   const printTitle =
@@ -213,14 +212,15 @@ export default function GuruPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">{tab === 'schedule' ? 'Jadwal Mengajar' : 'Presensi Saya'}</h1>
-            <div className="cell-sub" style={{ marginTop: '0.25rem' }}>
+            <p className="page-subtitle">
               {teacher.position}
               {teacher.nip ? ` · PegID ${teacher.nip}` : ''}
-            </div>
+            </p>
           </div>
-          {tab === 'daily' && actionsNode}
-          {tab === 'schedule' && (
-            <div className="page-actions panel-table-actions">
+          <TopbarPageActions ariaLabel={tab === 'schedule' ? 'Aksi jadwal mengajar' : 'Aksi presensi saya'}>
+            {tab === 'daily' ? (
+              actionsNode
+            ) : (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -229,8 +229,8 @@ export default function GuruPage() {
                 <Printer size={16} className="icon-indigo" aria-hidden="true" />
                 <span>Cetak</span>
               </button>
-            </div>
-          )}
+            )}
+          </TopbarPageActions>
         </div>
 
         {tab !== 'schedule' && (

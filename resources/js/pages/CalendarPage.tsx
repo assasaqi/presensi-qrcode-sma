@@ -14,6 +14,7 @@ import { DatePickerInput, useAnchoredPopover } from '../components/DatePickerInp
 import { NativeDialog } from '../components/NativeDialog';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { SortableTh } from '../components/SortableTh';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import {
   formatDisplayDate,
@@ -548,8 +549,9 @@ export default function CalendarPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Kalender</h1>
+            <p className="page-subtitle">Kalender tahunan, agenda kegiatan sekolah, dan hari libur</p>
           </div>
-          <div className="page-actions panel-table-actions">
+          <TopbarPageActions ariaLabel="Aksi kalender">
             <a
               href={`/calendar/export?type=calendar&year=${viewYear}`}
               className="btn btn-sm"
@@ -570,6 +572,20 @@ export default function CalendarPage() {
               <FilePdf size={16} className="icon-blue" aria-hidden="true" />
               <span>PDF Agenda</span>
             </a>
+            <button
+              ref={triggerRef}
+              type="button"
+              className="btn btn-sm calendar-page-year-btn"
+              aria-label={`Pilih tahun, saat ini ${viewYear}`}
+              aria-expanded={isOpen}
+              aria-controls={popoverId}
+              style={{ anchorName } as React.CSSProperties}
+              {...({ popoverTarget: popoverId, popoverTargetAction: 'toggle' } as Record<string, string>)}
+            >
+              <CalendarBlank size={16} weight="duotone" className="calendar-year-icon" aria-hidden="true" />
+              <span className="num">{viewYear}</span>
+              <CaretDown size={14} weight="bold" className="calendar-year-caret" aria-hidden="true" />
+            </button>
             <button
               type="button"
               className={`btn btn-sm calendar-page-agenda-btn${agendaOpen ? ' is-active' : ''}`}
@@ -598,7 +614,7 @@ export default function CalendarPage() {
                 <span>Tambah</span>
               </button>
             )}
-          </div>
+          </TopbarPageActions>
         </div>
 
         <div className="calendar-page-layout">
@@ -607,23 +623,6 @@ export default function CalendarPage() {
             aria-label="Kalender tahunan"
           >
             <div className="calendar-page-toolbar">
-              <div className="calendar-page-heading">
-                <button
-                  ref={triggerRef}
-                  type="button"
-                  className="calendar-page-year-btn"
-                  aria-label={`Pilih tahun, saat ini ${viewYear}`}
-                  aria-expanded={isOpen}
-                  aria-controls={popoverId}
-                  style={{ anchorName } as React.CSSProperties}
-                  {...({ popoverTarget: popoverId, popoverTargetAction: 'toggle' } as Record<string, string>)}
-                >
-                  <CalendarBlank size={16} weight="duotone" className="calendar-year-icon" aria-hidden="true" />
-                  <span className="num">{viewYear}</span>
-                  <CaretDown size={14} weight="bold" className="calendar-year-caret" aria-hidden="true" />
-                </button>
-              </div>
-
               <div className="cell-sub num">
                 {yearHolidays.length} hari libur &middot; {yearEvents.length} agenda
               </div>
@@ -1090,7 +1089,7 @@ export default function CalendarPage() {
           <div className="dialog-footer dialog-footer-inline">
             <button
               type="button"
-              className="btn"
+              className="btn btn-sm"
               onClick={() => {
                 setAgendaModalOpen(false);
                 setEditingAgenda(null);
@@ -1098,7 +1097,7 @@ export default function CalendarPage() {
             >
               Batal
             </button>
-            <button type="submit" className="btn btn-primary" disabled={agendaForm.processing}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={agendaForm.processing}>
               <span>{agendaForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
@@ -1120,12 +1119,12 @@ export default function CalendarPage() {
           )?
         </p>
         <div className="dialog-footer dialog-footer-inline">
-          <button type="button" className="btn" onClick={() => setDeleteTarget(null)}>
+          <button type="button" className="btn btn-sm" onClick={() => setDeleteTarget(null)}>
             Batal
           </button>
           <button
             type="button"
-            className="btn btn-danger"
+            className="btn btn-danger btn-sm"
             onClick={() => {
               const target = deleteTarget;
               setDeleteTarget(null);

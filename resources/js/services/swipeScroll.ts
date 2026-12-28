@@ -1,5 +1,5 @@
 const ACTION_STRIP_SELECTOR =
-  '.panel-table-actions, .schedule-toolbar-actions, .calendar-page-toolbar-actions, .kiosk-topbar-actions';
+  '.panel-table-actions, .schedule-toolbar-actions, .calendar-page-toolbar-actions, .kiosk-topbar-actions, .topbar-scroll-strip, .qr-card-grid';
 
 let initialized = false;
 
@@ -30,6 +30,36 @@ export function initHorizontalActionSwipe(): void {
       delete strip.dataset.scrollable;
     }
   };
+
+  const syncAllStrips = () => {
+    document.querySelectorAll<HTMLElement>(ACTION_STRIP_SELECTOR).forEach(syncScrollableState);
+  };
+
+  syncAllStrips();
+  window.addEventListener('resize', syncAllStrips, { passive: true });
+
+  if (typeof MutationObserver !== 'undefined') {
+    let rafPending = 0;
+    const observer = new MutationObserver(() => {
+      if (rafPending) return;
+      rafPending = window.requestAnimationFrame(() => {
+        rafPending = 0;
+        syncAllStrips();
+      });
+    });
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    } else {
+      document.addEventListener(
+        'DOMContentLoaded',
+        () => {
+          syncAllStrips();
+          observer.observe(document.body, { childList: true, subtree: true });
+        },
+        { once: true },
+      );
+    }
+  }
 
   document.addEventListener(
     'pointerover',

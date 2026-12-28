@@ -6,6 +6,7 @@ import { PhotoUploadField } from '../components/PhotoUploadField';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { SortableTh } from '../components/SortableTh';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { requestCurrentPosition } from '../services/geolocation';
@@ -629,90 +630,55 @@ export default function SettingsPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Pengaturan</h1>
+            <p className="page-subtitle">Kelola profil sekolah, jam operasional, mapel, akun, dan keamanan</p>
           </div>
-          {tab === 'subjects' && (
-            <div className="page-actions panel-table-actions">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void handleCopySubjects()}
-                disabled={filteredSubjects.length === 0}
-              >
-                <Copy size={16} aria-hidden="true" />
-                <span>{copiedSubjects ? 'Tersalin!' : 'Copy'}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => window.print()}
-              >
-                <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                <span>Cetak</span>
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={openSubjCreate}>
-                <md-ripple />
-                <Plus size={16} aria-hidden="true" />
-                <span>Tambah</span>
-              </button>
-            </div>
-          )}
-          {tab === 'users' && (
-            <div className="page-actions panel-table-actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={openUserCreate}>
-                <md-ripple />
-                <Plus size={16} aria-hidden="true" />
-                <span>Tambah Akun</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="tablist no-print" role="tablist" aria-label="Kategori Pengaturan">
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'school'}
-            onClick={() => switchTab('school')}
-          >
-            Profil Sekolah
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'operational'}
-            onClick={() => switchTab('operational')}
-          >
-            Operasional
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'subjects'}
-            onClick={() => switchTab('subjects')}
-          >
-            Mata Pelajaran
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'users'}
-            onClick={() => switchTab('users')}
-          >
-            Akun &amp; PIN Pemindai QR
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'security'}
-            onClick={() => switchTab('security')}
-          >
-            Keamanan &amp; Lokasi
-          </button>
+          <TopbarPageActions variant="tabs" ariaLabel="Kategori Pengaturan">
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'school'}
+              onClick={() => switchTab('school')}
+            >
+              Profil Sekolah
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'operational'}
+              onClick={() => switchTab('operational')}
+            >
+              Operasional
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'subjects'}
+              onClick={() => switchTab('subjects')}
+            >
+              Mata Pelajaran
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'users'}
+              onClick={() => switchTab('users')}
+            >
+              Akun &amp; PIN Pemindai QR
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === 'security'}
+              onClick={() => switchTab('security')}
+            >
+              Keamanan &amp; Lokasi
+            </button>
+          </TopbarPageActions>
         </div>
 
         {tab === 'school' && (
@@ -748,18 +714,18 @@ export default function SettingsPage() {
                 />
                 <button
                   type="button"
-                  className="btn btn-tonal"
+                  className="btn btn-tonal btn-sm"
                   disabled={uploadingLogo}
                   onClick={() => logoInputRef.current?.click()}
                 >
                   <md-ripple />
-                  <UploadSimple size={18} className="icon-teal" aria-hidden="true" />
+                  <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
                   <span>{uploadingLogo ? 'Mengunggah...' : 'Unggah Logo'}</span>
                 </button>
                 {schoolSetting?.logoUrl && (
                   <button
                     type="button"
-                    className="btn btn-danger"
+                    className="btn btn-danger btn-sm"
                     onClick={() =>
                       setConfirmState({
                         title: 'Hapus Logo Sekolah',
@@ -848,7 +814,7 @@ export default function SettingsPage() {
               </div>
 
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary" disabled={profileForm.processing}>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={profileForm.processing}>
                   <md-ripple />
                   <span>{profileForm.processing ? 'Menyimpan...' : 'Simpan Profil Sekolah'}</span>
                 </button>
@@ -865,9 +831,9 @@ export default function SettingsPage() {
                   <h2 className="panel-table-title">Daftar Tahun Ajaran</h2>
                   <div className="panel-table-meta">Menentukan rombongan belajar aktif dan cakupan Wali Kelas</div>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={openYearModal}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={openYearModal}>
                   <md-ripple />
-                  <Plus size={18} aria-hidden="true" />
+                  <Plus size={16} aria-hidden="true" />
                   <span>Tambah Tahun Ajaran</span>
                 </button>
               </div>
@@ -934,9 +900,9 @@ export default function SettingsPage() {
                   <h2 className="panel-table-title">Aturan Jam Masuk &amp; Pulang</h2>
                   <div className="panel-table-meta">Aturan harian atau khusus hari tertentu (misalnya Jumat)</div>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={openRuleCreate}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={openRuleCreate}>
                   <md-ripple />
-                  <Plus size={18} aria-hidden="true" />
+                  <Plus size={16} aria-hidden="true" />
                   <span>Tambah Aturan</span>
                 </button>
               </div>
@@ -1060,6 +1026,30 @@ export default function SettingsPage() {
                       <option key={n} value={n}>{n}</option>
                     ))}
                   </select>
+                </div>
+                <div className="panel-table-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void handleCopySubjects()}
+                    disabled={filteredSubjects.length === 0}
+                  >
+                    <Copy size={16} aria-hidden="true" />
+                    <span>{copiedSubjects ? 'Tersalin!' : 'Copy'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => window.print()}
+                  >
+                    <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                    <span>Cetak</span>
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={openSubjCreate}>
+                    <md-ripple />
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Tambah</span>
+                  </button>
                 </div>
               </div>
 
@@ -1203,6 +1193,13 @@ export default function SettingsPage() {
               <div>
                 <h2 className="panel-table-title">Akun Pengguna &amp; PIN Pemindai QR</h2>
                 <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, Kepala Sekolah, dan PIN keluar Pemindai QR</div>
+              </div>
+              <div className="panel-table-actions">
+                <button type="button" className="btn btn-primary btn-sm" onClick={openUserCreate}>
+                  <md-ripple />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah Akun</span>
+                </button>
               </div>
             </div>
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel akun pengguna">
@@ -1392,7 +1389,7 @@ export default function SettingsPage() {
                   <div className="field" style={{ alignSelf: 'end' }}>
                     <button
                       type="button"
-                      className="btn btn-tonal"
+                      className="btn btn-tonal btn-sm"
                       disabled={gpsLoading}
                       onClick={() => void handleCaptureGps()}
                     >
@@ -1405,7 +1402,7 @@ export default function SettingsPage() {
                 {gpsError && <span className="error-msg">{gpsError}</span>}
 
                 <div className="form-actions">
-                  <button type="submit" className="btn btn-primary" disabled={locationForm.processing}>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={locationForm.processing}>
                     <span>{locationForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan Lokasi'}</span>
                   </button>
                 </div>
@@ -1466,7 +1463,7 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="form-actions">
-                  <button type="submit" className="btn btn-primary" disabled={recaptchaForm.processing}>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={recaptchaForm.processing}>
                     <span>{recaptchaForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan Turnstile'}</span>
                   </button>
                 </div>
@@ -1624,8 +1621,8 @@ export default function SettingsPage() {
           </div>
 
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setUserModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={userForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setUserModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={userForm.processing}>
               <span>{userForm.processing ? 'Menyimpan...' : 'Simpan Akun'}</span>
             </button>
           </div>
@@ -1800,10 +1797,10 @@ export default function SettingsPage() {
           )}
 
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setRuleModalOpen(false)}>Batal</button>
+            <button type="button" className="btn btn-sm" onClick={() => setRuleModalOpen(false)}>Batal</button>
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               disabled={ruleForm.processing || (editingRule === null && operationalForm.processing)}
             >
               <span>
@@ -1877,8 +1874,8 @@ export default function SettingsPage() {
             </label>
           </div>
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setYearModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={yearForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setYearModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={yearForm.processing}>
               <span>{yearForm.processing ? 'Menyimpan...' : 'Tambahkan'}</span>
             </button>
           </div>
@@ -1979,8 +1976,8 @@ export default function SettingsPage() {
           </div>
 
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setSubjModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={subjectForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setSubjModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={subjectForm.processing}>
               <span>{subjectForm.processing ? 'Menyimpan...' : editingSubject ? 'Simpan' : 'Tambahkan'}</span>
             </button>
           </div>
@@ -1994,12 +1991,12 @@ export default function SettingsPage() {
       >
         <p style={{ margin: 0 }}>{confirmState?.message}</p>
         <div className="dialog-footer dialog-footer-inline">
-          <button type="button" className="btn" onClick={() => setConfirmState(null)}>
+          <button type="button" className="btn btn-sm" onClick={() => setConfirmState(null)}>
             Batal
           </button>
           <button
             type="button"
-            className={confirmState?.danger ? 'btn btn-danger' : 'btn btn-primary'}
+            className={confirmState?.danger ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm'}
             onClick={() => {
               const fn = confirmState?.onConfirm;
               setConfirmState(null);

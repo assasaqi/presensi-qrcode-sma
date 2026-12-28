@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
+import { EntityAvatar, resolveRecordDisplay } from '../components/EntityAvatar';
 import { SortableTh } from '../components/SortableTh';
 import { StatusTag } from '../components/StatusTag';
 import { Head, usePage } from '../lib/navigation';
@@ -213,6 +214,7 @@ export default function DashboardPage() {
         <div className="page-header">
           <div>
             <h1 className="page-title">Dashboard</h1>
+            <p className="page-subtitle">Ringkasan kehadiran dan aktivitas presensi hari ini</p>
           </div>
         </div>
 
@@ -285,6 +287,7 @@ export default function DashboardPage() {
               <thead>
                 <tr>
                   <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
+                  <th scope="col" className="col-photo">Foto</th>
                   <SortableTh label="Nama" sortKey="name" sort={sort} onToggle={toggleSort} className="col-name-wide" />
                   <SortableTh label={groupLabel} sortKey="group" sort={sort} onToggle={toggleSort} />
                   <SortableTh label="Masuk" sortKey="checkIn" sort={sort} onToggle={toggleSort} />
@@ -295,48 +298,27 @@ export default function DashboardPage() {
               <tbody>
                 {visibleRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
                       {emptyMessage}
                     </td>
                   </tr>
-                ) : isTeacherMode ? (
-                  visibleRecords.map((rec, idx) => {
-                    const teacher = teacherMap.get(rec.attendableId);
-                    return (
-                      <tr key={rec.id}>
-                        <td className="num">{idx + 1}</td>
-                        <td className="col-name-wide">
-                          <div className="cell-two-lines" style={{ fontWeight: 600 }}>
-                            {teacher?.name ?? `#${rec.attendableId}`}
-                          </div>
-                          {rec.notes && <div className="cell-sub cell-two-lines">{rec.notes}</div>}
-                        </td>
-                        <td className="cell-wrap">
-                          <span className="cell-two-lines">{teacher?.position || '-'}</span>
-                        </td>
-                        <td className="num">{rec.checkIn ?? '-'}</td>
-                        <td className="num">{rec.checkOut ?? '-'}</td>
-                        <td>
-                          <StatusTag status={rec.status} />
-                        </td>
-                      </tr>
-                    );
-                  })
                 ) : (
                   visibleRecords.map((rec, idx) => {
-                    const student = studentMap.get(rec.attendableId);
-                    const className = student ? classMap.get(student.classId)?.name ?? '-' : '-';
+                    const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
                     return (
                       <tr key={rec.id}>
                         <td className="num">{idx + 1}</td>
+                        <td className="col-photo">
+                          <EntityAvatar photoUrl={display.photoUrl} name={display.name} />
+                        </td>
                         <td className="col-name-wide">
                           <div className="cell-two-lines" style={{ fontWeight: 600 }}>
-                            {student?.name ?? `#${rec.attendableId}`}
+                            {display.name}
                           </div>
                           {rec.notes && <div className="cell-sub cell-two-lines">{rec.notes}</div>}
                         </td>
                         <td className="cell-wrap">
-                          <span className="cell-two-lines">{className}</span>
+                          <span className="cell-two-lines">{display.groupLabel}</span>
                         </td>
                         <td className="num">{rec.checkIn ?? '-'}</td>
                         <td className="num">{rec.checkOut ?? '-'}</td>
@@ -361,46 +343,18 @@ export default function DashboardPage() {
                   {emptyMessage}
                 </p>
               </div>
-            ) : isTeacherMode ? (
-              visibleRecords.map((rec) => {
-                const teacher = teacherMap.get(rec.attendableId);
-                return (
-                  <article className="mobile-record-card" key={`mt-${rec.id}`}>
-                    <div className="mobile-record-head">
-                      <div style={{ minInlineSize: 0 }}>
-                        <p className="mobile-record-title">
-                          {teacher?.name ?? `#${rec.attendableId}`}
-                        </p>
-                        <p className="mobile-record-sub">{teacher?.position || 'Guru'}</p>
-                      </div>
-                      <StatusTag status={rec.status} />
-                    </div>
-                    <dl className="mobile-record-meta">
-                      <div>
-                        <dt>Masuk</dt>
-                        <dd className="num">{rec.checkIn ?? '-'}</dd>
-                      </div>
-                      <div>
-                        <dt>Pulang</dt>
-                        <dd className="num">{rec.checkOut ?? '-'}</dd>
-                      </div>
-                    </dl>
-                    {rec.notes && <p className="cell-sub" style={{ margin: 0 }}>{rec.notes}</p>}
-                  </article>
-                );
-              })
             ) : (
               visibleRecords.map((rec) => {
-                const student = studentMap.get(rec.attendableId);
-                const className = student ? classMap.get(student.classId)?.name ?? '-' : '-';
+                const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
                 return (
-                  <article className="mobile-record-card" key={`ms-${rec.id}`}>
+                  <article className="mobile-record-card" key={`m-${rec.attendableType}-${rec.id}`}>
                     <div className="mobile-record-head">
-                      <div style={{ minInlineSize: 0 }}>
-                        <p className="mobile-record-title">
-                          {student?.name ?? `#${rec.attendableId}`}
-                        </p>
-                        <p className="mobile-record-sub">{`Siswa \u00b7 ${className}`}</p>
+                      <div className="mobile-record-person">
+                        <EntityAvatar photoUrl={display.photoUrl} name={display.name} size="sm" />
+                        <div style={{ minInlineSize: 0 }}>
+                          <p className="mobile-record-title">{display.name}</p>
+                          <p className="mobile-record-sub">{display.mobileSubLabel}</p>
+                        </div>
                       </div>
                       <StatusTag status={rec.status} />
                     </div>

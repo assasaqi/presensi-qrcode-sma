@@ -2,6 +2,7 @@ import { Printer } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import { formatDisplayDate, formatDisplayMonth, getIsoWeekday } from '../services/date';
 import {
@@ -72,8 +73,8 @@ function summarizeEntity(
   }
   const total = STATUS_ORDER.reduce((sum, key) => sum + counts[key], 0);
   const present = counts.hadir + counts.terlambat + counts.dinas;
-  const pct = total > 0 ? `${((present / total) * 100).toFixed(1)}%` : '0%';
-  return { ...counts, total, pct };
+  const pctValue = total > 0 ? Math.round((present / total) * 1000) / 10 : 0;
+  return { ...counts, total, pctValue, pct: `${pctValue}%` };
 }
 
 function summarizeRecords(records: AttendanceRecord[]) {
@@ -452,8 +453,9 @@ export default function MonthlyReportPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Rekap Bulanan</h1>
+            <p className="page-subtitle">Rekapitulasi dan matriks kehadiran bulanan per periode</p>
           </div>
-          <div className="page-actions panel-table-actions">
+          <TopbarPageActions ariaLabel="Aksi rekap bulanan">
             <button
               type="button"
               className="btn btn-tonal btn-sm"
@@ -498,7 +500,7 @@ export default function MonthlyReportPage() {
               <Printer size={16} className="icon-teal" aria-hidden="true" />
               <span>Cetak</span>
             </button>
-          </div>
+          </TopbarPageActions>
         </div>
 
         <section className="panel-table">
@@ -576,16 +578,16 @@ export default function MonthlyReportPage() {
             <table className="report-table report-table-monthly">
               <colgroup>
                 <col style={{ width: '4%' }} />
-                <col style={{ width: isTeacher ? '25%' : '27%' }} />
+                <col style={{ width: isTeacher ? '22%' : '24.5%' }} />
                 {!isTeacher && <col style={{ width: '10%' }} />}
-                <col style={{ width: isTeacher ? '17%' : '10%' }} />
+                <col style={{ width: isTeacher ? '16%' : '9.5%' }} />
                 <col style={{ width: '7.5%' }} />
-                <col style={{ width: isTeacher ? '8.5%' : '9%' }} />
+                <col style={{ width: isTeacher ? '8%' : '8.5%' }} />
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '7%' }} />
                 {isTeacher && <col style={{ width: '7%' }} />}
                 <col style={{ width: '7%' }} />
-                <col style={{ width: isTeacher ? '10%' : '11.5%' }} />
+                <col style={{ width: isTeacher ? '14.5%' : '15%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -631,7 +633,17 @@ export default function MonthlyReportPage() {
                         <td className="num col-num-center">{summary.izin}</td>
                         {isTeacher && <td className="num col-num-center">{summary.dinas}</td>}
                         <td className="num col-num-center">{summary.alpa}</td>
-                        <td className="num col-num-right">{summary.pct}</td>
+                        <td className="num col-num-right">
+                          <div className="monthly-pct-cell">
+                            <progress
+                              className="monthly-pct-bar"
+                              max={100}
+                              value={summary.pctValue}
+                              aria-label={`Persentase kehadiran ${entity.name}: ${summary.pct}`}
+                            />
+                            <span className="monthly-pct-val">{summary.pct}</span>
+                          </div>
+                        </td>
                       </tr>
                     );
                   })

@@ -14,6 +14,8 @@ interface KioskShellContextValue {
   registerUnlockHandler: (handler: (() => void) | null) => void;
   topbarAccessorySlot: HTMLElement | null;
   setTopbarAccessorySlot: (element: HTMLDivElement | null) => void;
+  topbarCenterSlot: HTMLElement | null;
+  setTopbarCenterSlot: (element: HTMLDivElement | null) => void;
 }
 
 const KioskShellContext = createContext<KioskShellContextValue>({
@@ -22,6 +24,8 @@ const KioskShellContext = createContext<KioskShellContextValue>({
   registerUnlockHandler: () => undefined,
   topbarAccessorySlot: null,
   setTopbarAccessorySlot: () => undefined,
+  topbarCenterSlot: null,
+  setTopbarCenterSlot: () => undefined,
 });
 
 export function useKioskShell() {
@@ -36,6 +40,7 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
 
   const [kioskLocked, setKioskLocked] = useState(false);
   const [topbarAccessorySlot, setTopbarAccessorySlot] = useState<HTMLDivElement | null>(null);
+  const [topbarCenterSlot, setTopbarCenterSlot] = useState<HTMLDivElement | null>(null);
   const [dismissedFlashKey, setDismissedFlashKey] = useState<string | null>(null);
   const [flashVisit, setFlashVisit] = useState(0);
   const unlockHandlerRef = useRef<(() => void) | null>(null);
@@ -81,6 +86,8 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
         registerUnlockHandler,
         topbarAccessorySlot,
         setTopbarAccessorySlot,
+        topbarCenterSlot,
+        setTopbarCenterSlot,
       }}
     >
       <UnsupportedViewportNotice />
@@ -94,6 +101,7 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
             kioskLocked={effectiveLocked}
             onRequestUnlock={handleRequestUnlock}
             topbarSlotRef={setTopbarAccessorySlot}
+            topbarCenterRef={setTopbarCenterSlot}
           />
 
           {showFlash && (

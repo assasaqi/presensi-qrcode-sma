@@ -10,6 +10,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import { CarryOverModal } from '../components/CarryOverModal';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
+import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import {
@@ -442,8 +443,9 @@ export default function TeachingSchedulePage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Jadwal Mengajar</h1>
+            <p className="page-subtitle">Atur jadwal mengajar guru per kelas sesuai jam operasional</p>
           </div>
-          <div className="page-actions panel-table-actions">
+          <TopbarPageActions ariaLabel="Aksi jadwal mengajar">
             <Link href="/teaching-schedules/recap" className="btn btn-tonal btn-sm">
               <ChartBar size={16} className="icon-pink" aria-hidden="true" />
               <span>Rekap Jam</span>
@@ -485,7 +487,7 @@ export default function TeachingSchedulePage() {
               <Plus size={16} aria-hidden="true" />
               <span>Tambah Jadwal</span>
             </button>
-          </div>
+          </TopbarPageActions>
         </div>
 
         <div className="schedule-toolbar no-print">
@@ -793,7 +795,7 @@ export default function TeachingSchedulePage() {
             {editingSchedule && (
               <button
                 type="button"
-                className="btn btn-danger"
+                className="btn btn-danger btn-sm"
                 style={{ marginInlineEnd: 'auto' }}
                 onClick={() => {
                   const target = editingSchedule;
@@ -812,12 +814,12 @@ export default function TeachingSchedulePage() {
                 <span>Hapus</span>
               </button>
             )}
-            <button type="button" className="btn" onClick={() => setModalOpen(false)}>
+            <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}>
               Batal
             </button>
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               disabled={form.processing || liveConflicts.length > 0}
               title={
                 liveConflicts.length > 0
@@ -838,12 +840,12 @@ export default function TeachingSchedulePage() {
       >
         <p style={{ margin: 0 }}>{confirmState?.message}</p>
         <div className="dialog-footer dialog-footer-inline">
-          <button type="button" className="btn" onClick={() => setConfirmState(null)}>
+          <button type="button" className="btn btn-sm" onClick={() => setConfirmState(null)}>
             Batal
           </button>
           <button
             type="button"
-            className={confirmState?.danger ? 'btn btn-danger' : 'btn btn-primary'}
+            className={confirmState?.danger ? 'btn btn-danger btn-sm' : 'btn btn-primary btn-sm'}
             onClick={() => {
               const fn = confirmState?.onConfirm;
               setConfirmState(null);
@@ -910,8 +912,8 @@ export default function TeachingSchedulePage() {
           </div>
 
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setAutoModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={autoForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setAutoModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={autoForm.processing}>
               <span>{autoForm.processing ? 'Menyusun...' : 'Susun Jadwal'}</span>
             </button>
           </div>
@@ -957,8 +959,8 @@ export default function TeachingSchedulePage() {
           </div>
 
           <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setClearModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-danger" disabled={clearForm.processing}>
+            <button type="button" className="btn btn-sm" onClick={() => setClearModalOpen(false)}>Batal</button>
+            <button type="submit" className="btn btn-danger btn-sm" disabled={clearForm.processing}>
               <span>{clearForm.processing ? 'Mengosongkan...' : 'Kosongkan Jadwal'}</span>
             </button>
           </div>
