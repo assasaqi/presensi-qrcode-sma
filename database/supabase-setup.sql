@@ -139,45 +139,68 @@ where not exists (
   select 1 from public.holidays h where h.date = v.start_date::date
 );
 
--- 6. Seed Mata Pelajaran Kurikulum Merdeka (16 mapel) & Kurikulum Berbasis Cinta (KBC) (18 mapel) (idempotent)
+-- 6. Seed Mata Pelajaran Jenjang SMA (Kurikulum Merdeka 25 mapel & Kurikulum 2013 SMA 21 mapel) (idempotent)
+delete from public.subjects
+where curriculum = 'Kurikulum Berbasis Cinta (KBC)'
+   or (
+     curriculum = 'Kurikulum Merdeka'
+     and (
+       group_name in ('Umum', 'PAI', 'Wajib Bahasa')
+       or lower(name) in ('al-qur''an hadis', 'akidah akhlak', 'fiqih', 'ski', 'ipa', 'ips', 'prakarya', 'pjok')
+       or (lower(name) = 'informatika' and group_name = 'Pilihan')
+     )
+   );
+
 insert into public.subjects (curriculum, name, group_name, major, jjm)
 select v.curriculum, v.name, v.group_name, v.major, v.jjm
 from (
   values
-    ('Kurikulum Merdeka', 'Al-Qur''an Hadis', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Akidah Akhlak', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Fiqih', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'SKI', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Pendidikan Pancasila', 'Umum', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Bahasa Indonesia', 'Umum', 'Semua', 5::smallint),
-    ('Kurikulum Merdeka', 'Bahasa Arab', 'Wajib Bahasa', 'Semua', 3::smallint),
-    ('Kurikulum Merdeka', 'Matematika', 'Umum', 'Semua', 4::smallint),
-    ('Kurikulum Merdeka', 'IPA', 'Umum', 'Semua', 4::smallint),
-    ('Kurikulum Merdeka', 'IPS', 'Umum', 'Semua', 3::smallint),
-    ('Kurikulum Merdeka', 'Bahasa Inggris', 'Umum', 'Semua', 3::smallint),
-    ('Kurikulum Merdeka', 'PJOK', 'Umum', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Informatika', 'Pilihan', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Seni Budaya', 'Umum', 'Semua', 2::smallint),
-    ('Kurikulum Merdeka', 'Prakarya', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Pendidikan Agama dan Budi Pekerti', 'Wajib', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Pendidikan Pancasila', 'Wajib', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Indonesia', 'Wajib', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'Matematika', 'Wajib', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Inggris', 'Wajib', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'Wajib', 'Semua', 3::smallint),
+    ('Kurikulum Merdeka', 'Sejarah', 'Wajib', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Seni Budaya', 'Wajib', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Prakarya dan Kewirausahaan', 'Wajib', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Informatika', 'Wajib', 'Semua', 2::smallint),
     ('Kurikulum Merdeka', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Al-Qur''an Hadis', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Akidah Akhlak', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Fiqih', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'SKI', 'PAI', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Pendidikan Pancasila', 'Umum', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Indonesia', 'Umum', 'Semua', 5::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Arab', 'Wajib Bahasa', 'Semua', 3::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Matematika', 'Umum', 'Semua', 4::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'IPA', 'Umum', 'Semua', 4::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'IPS', 'Umum', 'Semua', 3::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Bahasa Inggris', 'Umum', 'Semua', 3::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'PJOK', 'Umum', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Informatika', 'Pilihan', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Seni Budaya', 'Umum', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Prakarya', 'Pilihan', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Koding & KA', 'Pilihan', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
-    ('Kurikulum Berbasis Cinta (KBC)', 'BK', 'Layanan', 'Semua', 2::smallint)
+    ('Kurikulum Merdeka', 'Matematika Tingkat Lanjut', 'Pilihan', 'IPA', 5::smallint),
+    ('Kurikulum Merdeka', 'Fisika', 'Pilihan', 'IPA', 5::smallint),
+    ('Kurikulum Merdeka', 'Kimia', 'Pilihan', 'IPA', 5::smallint),
+    ('Kurikulum Merdeka', 'Biologi', 'Pilihan', 'IPA', 5::smallint),
+    ('Kurikulum Merdeka', 'Ekonomi', 'Pilihan', 'IPS', 5::smallint),
+    ('Kurikulum Merdeka', 'Sosiologi', 'Pilihan', 'IPS', 5::smallint),
+    ('Kurikulum Merdeka', 'Geografi', 'Pilihan', 'IPS', 5::smallint),
+    ('Kurikulum Merdeka', 'Antropologi', 'Pilihan', 'IPS', 5::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Indonesia Tingkat Lanjut', 'Pilihan', 'Bahasa', 5::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Inggris Tingkat Lanjut', 'Pilihan', 'Bahasa', 5::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Arab', 'Pilihan', 'Semua', 4::smallint),
+    ('Kurikulum Merdeka', 'Bahasa Jepang', 'Pilihan', 'Bahasa', 4::smallint),
+    ('Kurikulum Merdeka', 'Koding dan Kecerdasan Artifisial', 'Pilihan', 'Semua', 2::smallint),
+    ('Kurikulum Merdeka', 'Bimbingan dan Konseling (BK)', 'Layanan', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Pendidikan Agama dan Budi Pekerti', 'Kelompok A (Wajib)', 'Semua', 3::smallint),
+    ('Kurikulum 2013 (SMA)', 'Pendidikan Pancasila dan Kewarganegaraan (PPKn)', 'Kelompok A (Wajib)', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Bahasa Indonesia', 'Kelompok A (Wajib)', 'Semua', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Matematika', 'Kelompok A (Wajib)', 'Semua', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Sejarah Indonesia', 'Kelompok A (Wajib)', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Bahasa Inggris', 'Kelompok A (Wajib)', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Seni Budaya', 'Kelompok B (Wajib)', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'Kelompok B (Wajib)', 'Semua', 3::smallint),
+    ('Kurikulum 2013 (SMA)', 'Prakarya dan Kewirausahaan', 'Kelompok B (Wajib)', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Muatan Lokal', 'Muatan Lokal', 'Semua', 2::smallint),
+    ('Kurikulum 2013 (SMA)', 'Matematika Peminatan', 'Peminatan MIPA', 'IPA', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Fisika', 'Peminatan MIPA', 'IPA', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Kimia', 'Peminatan MIPA', 'IPA', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Biologi', 'Peminatan MIPA', 'IPA', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Sejarah Peminatan', 'Peminatan IPS', 'IPS', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Ekonomi', 'Peminatan IPS', 'IPS', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Sosiologi', 'Peminatan IPS', 'IPS', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Geografi', 'Peminatan IPS', 'IPS', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Bahasa dan Sastra Arab', 'Peminatan Bahasa', 'Bahasa', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Bahasa dan Sastra Inggris', 'Peminatan Bahasa', 'Bahasa', 4::smallint),
+    ('Kurikulum 2013 (SMA)', 'Bimbingan dan Konseling (BK)', 'Layanan', 'Semua', 2::smallint)
 ) as v(curriculum, name, group_name, major, jjm)
 where not exists (
   select 1 from public.subjects s

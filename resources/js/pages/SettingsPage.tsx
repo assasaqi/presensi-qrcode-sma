@@ -83,7 +83,7 @@ const isTeacherRole = (role: Role): boolean => role === 'guru' || role === 'wali
 // Username akun guru mengikuti PegID (kolom NIP di data guru), atau NUPTK bila PegID kosong.
 const teacherPegId = (teacher: Teacher): string => (teacher.nip || teacher.nuptk || '').trim();
 
-const DEFAULT_CURRICULA = ['Kurikulum Merdeka', 'Kurikulum Berbasis Cinta (KBC)'] as const;
+const DEFAULT_CURRICULA = ['Kurikulum Merdeka', 'Kurikulum 2013 (SMA)'] as const;
 type SubjectSortKey = 'name' | 'groupName' | 'major' | 'jjm';
 
 export default function SettingsPage() {
@@ -1918,7 +1918,7 @@ export default function SettingsPage() {
                   id="subj-group"
                   type="text"
                   className="control-input"
-                  placeholder="cth. Umum / PAI / Pilihan"
+                  placeholder="cth. Wajib / Pilihan / Peminatan MIPA"
                   value={subjectForm.data.group_name}
                   onChange={(e) => subjectForm.setData('group_name', e.target.value)}
                   required
@@ -1934,7 +1934,7 @@ export default function SettingsPage() {
                   id="subj-major"
                   type="text"
                   className="control-input"
-                  placeholder="Semua / IPA / IPS"
+                  placeholder="Semua / IPA / IPS / Bahasa"
                   value={subjectForm.data.major}
                   onChange={(e) => subjectForm.setData('major', e.target.value)}
                   required

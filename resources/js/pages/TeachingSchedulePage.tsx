@@ -145,7 +145,7 @@ export default function TeachingSchedulePage() {
 
   const curriculumOptions = useMemo(() => {
     const list = Array.from(new Set(subjects.map((s) => s.curriculum.trim()).filter(Boolean)));
-    return list.length > 0 ? list : ['Kurikulum Merdeka', 'Kurikulum Berbasis Cinta (KBC)'];
+    return list.length > 0 ? list : ['Kurikulum Merdeka', 'Kurikulum 2013 (SMA)'];
   }, [subjects]);
 
   const subjectSelectGroups = useMemo(() => {

@@ -8,16 +8,15 @@ import {
 
 describe('scheduleGenerator', () => {
   it('mencocokkan sinonim ejaan mapel dan jabatan guru SMA', () => {
-    expect(normalizeSubjectKey('Fikih')).toBe('fiqih');
-    expect(normalizeSubjectKey('Ilmu Pengetahuan Alam (IPA)')).toBe('ipa');
-    expect(normalizeSubjectKey('Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)')).toBe('pjok');
     expect(normalizeSubjectKey('PPKn')).toBe('pendidikan pancasila');
+    expect(normalizeSubjectKey('Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)')).toBe('pjok');
+    expect(normalizeSubjectKey('PKWU')).toBe('prakarya dan kewirausahaan');
+    expect(normalizeSubjectKey('PABP')).toBe('pendidikan agama dan budi pekerti');
 
-    expect(teacherMatchesSubject('Guru Fikih', 'Fiqih')).toBe(true);
-    expect(teacherMatchesSubject('Guru Ilmu Pengetahuan Alam (IPA)', 'IPA')).toBe(true);
-    expect(teacherMatchesSubject('Guru Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'PJOK')).toBe(true);
     expect(teacherMatchesSubject('Guru PPKn', 'Pendidikan Pancasila')).toBe(true);
-    expect(teacherMatchesSubject('Guru Matematika', 'Bahasa Indonesia')).toBe(false);
+    expect(teacherMatchesSubject('Guru Sejarah', 'Sejarah')).toBe(true);
+    expect(teacherMatchesSubject('Guru Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)', 'PJOK')).toBe(true);
+    expect(teacherMatchesSubject('Guru Matematika', 'Fisika')).toBe(false);
   });
 
   it('menyelaraskan jumlah jam harian dari check_in_time dan check_out_start_time', () => {
@@ -38,14 +37,14 @@ describe('scheduleGenerator', () => {
       mode: 'replace',
       teachers: [
         { id: 1, name: 'Budi', position: 'Guru Bahasa Indonesia', isActive: true },
-        { id: 2, name: 'Sari', position: 'Guru IPA', isActive: true },
+        { id: 2, name: 'Sari', position: 'Guru Sejarah', isActive: true },
         { id: 3, name: 'Nonaktif', position: 'Guru Matematika', isActive: false },
       ],
-      classes: ['X-A', 'X-B'],
+      classes: ['X-A', 'XI IPA 1'],
       subjects: [
-        { curriculum: 'Kurikulum Merdeka', name: 'Bahasa Indonesia', groupName: 'Umum', major: 'Semua', jjm: 5 },
-        { curriculum: 'Kurikulum Merdeka', name: 'IPA', groupName: 'Umum', major: 'Semua', jjm: 4 },
-        { curriculum: 'Kurikulum Merdeka', name: 'Matematika', groupName: 'Umum', major: 'Semua', jjm: 4 },
+        { curriculum: 'Kurikulum Merdeka', name: 'Bahasa Indonesia', groupName: 'Wajib', major: 'Semua', jjm: 4 },
+        { curriculum: 'Kurikulum Merdeka', name: 'Sejarah', groupName: 'Wajib', major: 'Semua', jjm: 2 },
+        { curriculum: 'Kurikulum Merdeka', name: 'Matematika', groupName: 'Wajib', major: 'Semua', jjm: 4 },
       ],
       operationalDays: [1, 2, 3, 4, 5],
       attendanceRules: [
@@ -54,8 +53,8 @@ describe('scheduleGenerator', () => {
       existingSchedules: [],
     });
 
-    // Bahasa Indonesia: 5 * 2 kelas = 10 JP, IPA: 4 * 2 kelas = 8 JP, Matematika skipped (teacher inactive)
-    expect(result.assignedHours).toBe(18);
+    // Bahasa Indonesia: 4 * 2 kelas = 8 JP, Sejarah: 2 * 2 kelas = 4 JP, Matematika skipped (teacher inactive)
+    expect(result.assignedHours).toBe(12);
     expect(result.skippedSubjects.map((s) => s.mapel)).toEqual(['Matematika']);
 
     const perClassSubject = new Map<string, number>();
@@ -75,20 +74,26 @@ describe('scheduleGenerator', () => {
         classSlotSet.add(ck);
       }
     }
-    expect(perClassSubject.get('X-A::Bahasa Indonesia')).toBe(5);
-    expect(perClassSubject.get('X-B::Bahasa Indonesia')).toBe(5);
-    expect(perClassSubject.get('X-A::IPA')).toBe(4);
-    expect(perClassSubject.get('X-B::IPA')).toBe(4);
+    expect(perClassSubject.get('X-A::Bahasa Indonesia')).toBe(4);
+    expect(perClassSubject.get('XI IPA 1::Bahasa Indonesia')).toBe(4);
+    expect(perClassSubject.get('X-A::Sejarah')).toBe(2);
+    expect(perClassSubject.get('XI IPA 1::Sejarah')).toBe(2);
   });
 
-  it('mode fill_empty menghormati JJM yang sudah terisi termasuk sinonim ejaan mapel', () => {
+  it('mode fill_empty menghormati JJM yang sudah terisi termasuk sinonim ejaan mapel SMA', () => {
     const result = generateTeachingSchedules({
-      curriculum: 'Kurikulum Berbasis Cinta (KBC)',
+      curriculum: 'Kurikulum 2013 (SMA)',
       mode: 'fill_empty',
-      teachers: [{ id: 10, name: 'Hana', position: 'Guru Fiqih', isActive: true }],
+      teachers: [{ id: 10, name: 'Hana', position: 'Guru PPKn', isActive: true }],
       classes: ['X-A'],
       subjects: [
-        { curriculum: 'Kurikulum Berbasis Cinta (KBC)', name: 'Fiqih', groupName: 'PAI', major: 'Semua', jjm: 2 },
+        {
+          curriculum: 'Kurikulum 2013 (SMA)',
+          name: 'Pendidikan Pancasila dan Kewarganegaraan (PPKn)',
+          groupName: 'Kelompok A (Wajib)',
+          major: 'Semua',
+          jjm: 2,
+        },
       ],
       operationalDays: [1, 2, 3, 4, 5],
       attendanceRules: [],
@@ -97,7 +102,7 @@ describe('scheduleGenerator', () => {
           id: 99,
           teacher_id: 10,
           day_of_week: 1,
-          mapel: 'Fikih',
+          mapel: 'PPKn',
           kelas: 'X-A',
           jam_ke: 'Jam ke-1, Jam ke-2',
           keterangan: null,

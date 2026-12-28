@@ -7,7 +7,7 @@ export const APP_RELEASE = {
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Pengaturan Mata Pelajaran (/settings/subjects) terintegrasi Kurikulum Merdeka & KBC beserta JJM resmi',
+    'Pengaturan Mata Pelajaran (/settings/subjects) terintegrasi Kurikulum Merdeka & Kurikulum 2013 (SMA) beserta JJM resmi',
     'Penyusunan jadwal mengajar otomatis bebas bentrok sesuai JJM & jam operasional + fitur Kosongkan Jadwal',
     'Standarisasi cetak/PDF seragam & ekspor Kartu QR JPG 300 DPI + cetak KTP presisi 53,98 × 85,60 mm',
     'Perapian pilihan Jam Ke, Hari Aktif 7 kolom, pembungkus teks tabel, serta tombol aksi dialog responsif',
