@@ -37,7 +37,7 @@ const SECURITY_HEADERS: Record<string, string> = {
     "frame-src 'self' https://challenges.cloudflare.com; " +
     "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; " +
     "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
-    "img-src 'self' data: blob:; " +
+    "img-src 'self' data: blob: https:; " +
     "media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; " +
     "worker-src 'self' blob:; object-src 'none'",
 };

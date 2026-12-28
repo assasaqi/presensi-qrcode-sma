@@ -1,8 +1,8 @@
 import { PICKET_KEGIATAN_OPTIONS } from '../actions/picket';
 import type { Ctx } from '../context';
 import { selectAll } from '../db';
-import { serializePicketSchedule, teacherPositionLabel } from '../serialize';
-import type { TeacherPicketScheduleRow, TeacherRow } from '../types';
+import { serializePicketSchedule, serializeRule, teacherPositionLabel } from '../serialize';
+import type { AttendanceRuleRow, TeacherPicketScheduleRow, TeacherRow } from '../types';
 import { baseProps } from './shared';
 
 type PicketRowWithTeacher = TeacherPicketScheduleRow & {
@@ -13,7 +13,7 @@ type PicketRowWithTeacher = TeacherPicketScheduleRow & {
 };
 
 export async function renderPicketSchedules(ctx: Ctx): Promise<Record<string, unknown>> {
-  const [schedules, teachers] = await Promise.all([
+  const [schedules, teachers, rulesRes, base] = await Promise.all([
     selectAll<PicketRowWithTeacher>(() =>
       ctx.db
         .from('teacher_picket_schedules')
@@ -29,11 +29,13 @@ export async function renderPicketSchedules(ctx: Ctx): Promise<Record<string, un
         .order('name')
         .order('id') as never,
     ),
+    ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
+    baseProps(ctx),
   ]);
 
-  const base = await baseProps(ctx);
   return {
     ...base,
+    attendanceRules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
     schedules: schedules.map(serializePicketSchedule),
     teachers: teachers.map((t) => ({
       id: Number(t.id),

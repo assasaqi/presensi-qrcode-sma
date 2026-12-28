@@ -7,11 +7,13 @@ const BACKEND_GET_PREFIXES = [
   '/api/',
   '/up',
   '/school-logo',
-  '/import-template/',
+  '/photos/',
+  '/calendar/export',
   '/guru/export',
   '/reports/export',
   '/reports/monthly/export',
   '/cards/export-pdf',
+  '/import-template/',
 ];
 
 export default defineConfig({

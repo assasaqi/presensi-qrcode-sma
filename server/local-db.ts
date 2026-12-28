@@ -3,7 +3,7 @@
  * Mengimplementasikan subset query builder Supabase yang dipakai `worker/src`
  * di atas PostgreSQL Laragon (paket `pg`) dan penyimpanan logo di filesystem.
  */
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { Pool, types } from 'pg';
 
@@ -208,6 +208,22 @@ class LocalStorageBucket {
       removed.push({ name: p });
     }
     return { data: removed, error: null };
+  }
+
+  async list(
+    prefix = '',
+    _opts?: { limit?: number; offset?: number },
+  ): Promise<{ data: { name: string }[] | null; error: QueryError | null }> {
+    try {
+      const dir = prefix ? this.resolvePath(prefix) : this.resolvePath('');
+      const entries = await readdir(dir, { withFileTypes: true });
+      return {
+        data: entries.filter((e) => e.isFile()).map((e) => ({ name: e.name })),
+        error: null,
+      };
+    } catch {
+      return { data: [], error: null };
+    }
   }
 }
 

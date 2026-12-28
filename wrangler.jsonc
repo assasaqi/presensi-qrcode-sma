@@ -12,6 +12,7 @@
       "/api/*",
       "/up",
       "/school-logo",
+      "/photos/*",
       "/import-template/*",
       "/calendar/export",
       "/guru/export",

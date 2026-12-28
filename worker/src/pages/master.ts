@@ -1,5 +1,6 @@
 import { type Ctx } from '../context';
 import { selectAll } from '../db';
+import { listTeacherCredentialIds } from '../export/logo';
 import {
   serializeAcademicYear,
   serializeHoliday,
@@ -74,7 +75,7 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
     };
   }
 
-  const [academicYears, classes, teachers, students, userAccounts] = await Promise.all([
+  const [academicYears, classes, teachers, students, userAccounts, credentialIds] = await Promise.all([
     loadAcademicYears(ctx),
     loadClasses(ctx, { withTeacher: false }),
     loadTeachersForMaster(ctx),
@@ -84,6 +85,7 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
     selectAll<{ teacher_id: number | null }>(() =>
       ctx.db.from('users').select('teacher_id').not('teacher_id', 'is', null).order('id') as never,
     ),
+    tab === 'teachers' && user.role === 'admin' ? listTeacherCredentialIds(ctx) : Promise.resolve([]),
   ]);
 
   return {
@@ -94,6 +96,7 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
     teachers: teachers.map((t) => serializeTeacher(t)),
     students: students.map((s) => serializeStudent(s)),
     teacherAccountIds: userAccounts.map((u) => Number(u.teacher_id)).filter((id) => Number.isFinite(id)),
+    teacherCredentialIds: credentialIds,
   };
 }
 

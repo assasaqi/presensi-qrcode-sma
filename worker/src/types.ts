@@ -54,6 +54,7 @@ export interface TeacherRow {
   photo_path: string | null;
   qr_token: string;
   is_active: boolean;
+  updated_at?: string;
 }
 
 export interface UserRow {
@@ -86,6 +87,7 @@ export interface StudentRow {
   photo_path: string | null;
   qr_token: string;
   is_active: boolean;
+  updated_at?: string;
 }
 
 export interface AttendanceRuleRow {

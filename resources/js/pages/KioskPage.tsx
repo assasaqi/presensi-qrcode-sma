@@ -22,6 +22,7 @@ import { Head, usePage } from '../lib/navigation';
 import { queryClient } from '../lib/queryClient';
 import { usePicketLocation } from '../services/geolocation';
 import { getJson, HttpStatusError, postJson } from '../services/http';
+import { createQrHoldGuard } from '../services/qrHoldGuard';
 import { playScanSound, unlockScanAudio } from '../services/sound';
 import { primeScanSpeech, speakScanFeedback, stopScanSpeech, unlockScanSpeech } from '../services/speech';
 import {
@@ -85,7 +86,7 @@ export default function KioskPage() {
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   const scanningRef = useRef(false);
   const mutedRef = useRef(false);
-  const lastDecodedRef = useRef<{ token: string; at: number }>({ token: '', at: 0 });
+  const qrHoldGuardRef = useRef(createQrHoldGuard({ awayResetMs: 2500, cooldownMs: 5000 }));
   const feedbackTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const wedgeBufferRef = useRef<{ text: string; lastKeyAt: number }>({ text: '', lastKeyAt: 0 });
@@ -313,15 +314,12 @@ export default function KioskPage() {
           { fps: 10 },
           (decodedText) => {
             const cleaned = decodedText.trim();
-            const now = Date.now();
-            if (
-              !cleaned ||
-              scanningRef.current ||
-              (lastDecodedRef.current.token === cleaned && now - lastDecodedRef.current.at < 2000)
-            ) {
+            if (!cleaned || scanningRef.current) {
               return;
             }
-            lastDecodedRef.current = { token: cleaned, at: now };
+            if (!qrHoldGuardRef.current.shouldScan(cleaned, Date.now())) {
+              return;
+            }
             void submitQrTokenRef.current(cleaned);
           },
           () => {
@@ -341,6 +339,7 @@ export default function KioskPage() {
 
     return () => {
       cancelled = true;
+      qrHoldGuardRef.current.reset();
       const active = scannerRef.current;
       scannerRef.current = null;
       if (active) {

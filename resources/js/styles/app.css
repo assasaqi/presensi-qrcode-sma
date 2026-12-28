@@ -70,12 +70,11 @@
   }
 
   .mono {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
   }
 
   @supports not (font-size-adjust: from-font) {
-    .mono,
     code {
       font-size: 0.92em;
       line-height: 1.55;
@@ -4379,7 +4378,7 @@
      ========================================================= */
   .table-wrapper > table.picket-data-table {
     table-layout: fixed;
-    min-inline-size: 54.75rem;
+    min-inline-size: 56rem;
   }
 
   .table-wrapper > table.picket-data-table thead th {
@@ -4396,13 +4395,44 @@
 
   .picket-teacher-cell {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem 0.4rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
     min-inline-size: 0;
   }
 
-  .table-wrapper > table.picket-data-table .col-nama-guru,
+  .picket-teacher-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-inline-size: 100%;
+  }
+
+  .picket-teacher-item {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-inline-size: 100%;
+    font-weight: 600;
+    color: var(--ink-primary);
+    line-height: 1.35;
+  }
+
+  .picket-day-add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    padding: 0;
+    border-radius: var(--radius-md);
+  }
+
   .table-wrapper > table.picket-data-table .col-kegiatan {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -4410,12 +4440,70 @@
     line-height: 1.3;
   }
 
-  .table-wrapper > table.picket-data-table .col-nama-guru .col-equal-text {
-    inline-size: 100%;
-    max-inline-size: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  .table-wrapper > table.picket-data-table .col-nama-guru {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.35;
+  }
+
+  .picket-modal-teacher-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    max-block-size: 14rem;
+    overflow-y: auto;
+    padding: 0.1rem;
+  }
+
+  .picket-modal-teacher-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-block-size: 38px;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .picket-modal-teacher-pill:hover {
+    border-color: var(--brand);
+    background: var(--bg-hover);
+  }
+
+  .picket-modal-teacher-pill.is-checked {
+    border-color: var(--brand);
+    background: var(--brand-tint);
+    color: var(--brand-tint-ink);
+    font-weight: 600;
+  }
+
+  .picket-modal-teacher-pill input {
+    inline-size: 15px;
+    block-size: 15px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--brand);
+  }
+
+  .picket-modal-teacher-name {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 34em) {
+    .picket-modal-teacher-grid {
+      grid-template-columns: 1fr;
+    }
   }
 
   .table-wrapper > table.picket-data-table .picket-time-cell {
@@ -7053,6 +7141,90 @@
   .viewport-unsupported-overlay {
     display: none !important;
   }
+}
+
+/* =========================================================
+   Foto Profil & Unggah Satu Baris + Kolom Pass Guru
+   ========================================================= */
+.col-photo {
+  inline-size: 3.5rem;
+  text-align: center;
+}
+
+.entity-photo-thumb {
+  display: inline-block;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  vertical-align: middle;
+}
+
+.entity-photo-empty {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.photo-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.photo-upload-row > .control-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.photo-upload-trigger {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.teacher-pass-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+
+.teacher-pass-text {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.teacher-pass-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.teacher-pass-toggle:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--bg-hover);
 }
 
 

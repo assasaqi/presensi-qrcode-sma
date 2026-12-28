@@ -100,6 +100,28 @@ export function buildTeachingSlotRanges(
   });
 }
 
+/** Format menit sejak 00:00 menjadi "HH:MM". */
+export function formatMinutesColon(totalMinutes: number): string {
+  const safe = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${pad2(h)}:${pad2(m)}`;
+}
+
+/** Ambil jam masuk & pulang default piket dari aturan presensi guru (fallback ke default harian). */
+export function resolvePicketDayHours(
+  rules: AttendanceRule[] | undefined,
+  dayOfWeek: number,
+): { jamMasuk: string; jamPulang: string } {
+  const rule = resolveAttendanceRule(rules, dayOfWeek, 'teacher');
+  const startMin = parseTimeToMinutes(rule?.checkInTime) ?? 7 * 60;
+  const endMin = parseTimeToMinutes(rule?.checkOutStartTime) ?? 13 * 60 + 30;
+  return {
+    jamMasuk: formatMinutesColon(startMin),
+    jamPulang: formatMinutesColon(endMin > startMin ? endMin : 13 * 60 + 30),
+  };
+}
+
 function formatDayGroupLabel(days: number[]): string {
   if (days.length === 0) return '-';
   const isConsecutive = days.every((d, i) => i === 0 || d === days[i - 1] + 1);

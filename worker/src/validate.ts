@@ -68,6 +68,14 @@ export function failure(errors: Record<string, string>, message?: string): never
 export function arrayValue(data: Data, key: string): unknown[] | null {
   const direct = data[key];
   if (Array.isArray(direct)) return direct;
+  if (typeof direct === 'string' && direct.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(direct);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // fall through
+    }
+  }
   const collected: unknown[] = [];
   let found = false;
   const indexed = new RegExp(`^${key}\\[(\\d*)\\]$`);

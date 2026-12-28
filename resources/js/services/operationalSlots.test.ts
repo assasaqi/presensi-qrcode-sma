@@ -5,6 +5,7 @@ import {
   buildTeachingSlotRanges,
   getOperationalDays,
   resolveAttendanceRule,
+  resolvePicketDayHours,
 } from './operationalSlots';
 
 const baseStudentRule: AttendanceRule = {
@@ -62,5 +63,31 @@ describe('operationalSlots helper', () => {
     expect(summary.checkInLabel).toBe('07.00');
     expect(summary.checkOutLabel).toBe('13.00');
     expect(summary.summaryText).toBe('Senin–Sabtu · 07.00–13.00 (Jumat 07.00–11.30)');
+  });
+
+  it('mengambil jam piket default dari aturan kehadiran guru per hari', () => {
+    const teacherRule: AttendanceRule = {
+      id: 10,
+      targetType: 'teacher',
+      dayOfWeek: null,
+      checkInTime: '06:45:00',
+      lateToleranceMinutes: 15,
+      checkInCutoffTime: '09:00:00',
+      checkOutStartTime: '14:00:00',
+    };
+    const fridayTeacherRule: AttendanceRule = {
+      ...teacherRule,
+      id: 11,
+      dayOfWeek: 5,
+      checkOutStartTime: '11:30:00',
+    };
+    expect(resolvePicketDayHours([baseStudentRule, teacherRule, fridayTeacherRule], 2)).toEqual({
+      jamMasuk: '06:45',
+      jamPulang: '14:00',
+    });
+    expect(resolvePicketDayHours([baseStudentRule, teacherRule, fridayTeacherRule], 5)).toEqual({
+      jamMasuk: '06:45',
+      jamPulang: '11:30',
+    });
   });
 });

@@ -3,6 +3,7 @@ import { generateForDate } from './alpa';
 import {
   calendarExportAction,
   dailyExportAction,
+  entityPhotoAction,
   guruExportAction,
   importTemplateAction,
   monthlyExportAction,
@@ -30,8 +31,10 @@ import {
   destroyRuleAction,
   destroyStudentAction,
   destroyTeacherAction,
+  getTeacherPasswordAction,
   regenerateStudentQrAction,
   regenerateTeacherQrAction,
+  resetTeacherPasswordAction,
   storeAcademicYearAction,
   storeCalendarEventAction,
   storeClassAction,
@@ -53,8 +56,10 @@ import {
   uploadSchoolLogoAction,
 } from './actions/master';
 import {
+  destroyPicketDayAction,
   destroyPicketScheduleAction,
   storePicketScheduleAction,
+  syncPicketDayAction,
   updatePicketScheduleAction,
 } from './actions/picket';
 import {
@@ -154,6 +159,7 @@ const DYNAMIC_GET_PATHS = new Set<string>([
 function isWorkerGetPath(pathname: string): boolean {
   if (pathname === '/api' || pathname.startsWith('/api/')) return true;
   if (pathname.startsWith('/import-template/')) return true;
+  if (pathname.startsWith('/photos/')) return true;
   if (DYNAMIC_GET_PATHS.has(pathname)) return true;
   return false;
 }
@@ -170,7 +176,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "frame-src 'self' https://challenges.cloudflare.com; " +
     "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; " +
     "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
-    "img-src 'self' data: blob:; " +
+    "img-src 'self' data: blob: https:; " +
     "media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; " +
     "worker-src 'self' blob:; object-src 'none'",
 };
@@ -355,6 +361,14 @@ app.get('/up', async (c) => {
 });
 
 app.get('/school-logo', (c) => schoolLogoAction(c.get('ctx')));
+app.get('/photos/:target/:id', async (c) => {
+  const ctx = c.get('ctx');
+  const rawTarget = c.req.param('target');
+  if (rawTarget !== 'teacher' && rawTarget !== 'student') {
+    throw new HttpError(404, 'Foto tidak ditemukan.');
+  }
+  return entityPhotoAction(ctx, rawTarget, idParam(c, 'id', 'Foto tidak ditemukan.'));
+});
 
 app.get('/api/session', async (c) => {
   const ctx = c.get('ctx');
@@ -407,6 +421,11 @@ app.post('/kiosk/verify-exit', (c) => verifyKioskExitAction(c.get('ctx')));
 app.get('/api/attendance/today', (c) => todayAttendanceAction(c.get('ctx')));
 app.post('/api/attendance/scan', (c) => scanAction(c.get('ctx')));
 app.post('/api/location/verify', (c) => verifyLocationAction(c.get('ctx')));
+app.get('/api/teachers/:id/password', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin']);
+  return getTeacherPasswordAction(ctx, idParam(c, 'id', 'Guru tidak ditemukan.'));
+});
 app.all('/api/*', (c) => {
   const method = c.req.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
@@ -540,6 +559,12 @@ app.post('/teachers/:id/account', async (c) => {
   return createTeacherAccountAction(ctx, idParam(c, 'id', 'Guru tidak ditemukan.'));
 });
 
+app.post('/teachers/:id/reset-password', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return resetTeacherPasswordAction(ctx, idParam(c, 'id', 'Guru tidak ditemukan.'));
+});
+
 app.post('/teachers/:id/toggle-active', async (c) => {
   const ctx = c.get('ctx');
   await guard(ctx, ['admin']);
@@ -606,6 +631,18 @@ app.post('/picket-schedules', async (c) => {
   const ctx = c.get('ctx');
   await guard(ctx, ['admin'], true);
   return storePicketScheduleAction(ctx);
+});
+
+app.put('/picket-schedules/day/:day', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return syncPicketDayAction(ctx, idParam(c, 'day', 'Hari jadwal piket tidak valid.'));
+});
+
+app.delete('/picket-schedules/day/:day', async (c) => {
+  const ctx = c.get('ctx');
+  await guard(ctx, ['admin'], true);
+  return destroyPicketDayAction(ctx, idParam(c, 'day', 'Hari jadwal piket tidak valid.'));
 });
 
 app.put('/picket-schedules/:id', async (c) => {

@@ -52,7 +52,22 @@ export function serializeClassroom(c: ClassRow, homeroomTeacher?: { name: string
   };
 }
 
+export function resolveEntityPhotoUrl(
+  target: 'teacher' | 'student',
+  id: number,
+  photoPath: string | null | undefined,
+  updatedAt?: string | null,
+): string | null {
+  const cleaned = (photoPath ?? '').trim();
+  if (!cleaned) return null;
+  if (/^https:\/\//i.test(cleaned)) return cleaned;
+  const ts = updatedAt ? Math.floor(new Date(updatedAt).getTime() / 1000) : 0;
+  const version = Number.isFinite(ts) && ts > 0 ? ts : 1;
+  return `/photos/${target}/${id}?v=${version}`;
+}
+
 export function serializeTeacher(t: TeacherRow, includeQrToken = true) {
+  const photoPath = (t.photo_path ?? '').trim();
   return {
     id: Number(t.id),
     nip: t.nip ?? '',
@@ -61,12 +76,15 @@ export function serializeTeacher(t: TeacherRow, includeQrToken = true) {
     position: teacherPositionLabel(t),
     additionalTasks: parseAdditionalTasks(t.additional_tasks),
     phone: t.phone ?? '',
+    photoUrl: resolveEntityPhotoUrl('teacher', Number(t.id), t.photo_path, t.updated_at),
+    photoPath: /^https:\/\//i.test(photoPath) ? photoPath : null,
     qrToken: includeQrToken ? t.qr_token : '',
     isActive: Boolean(t.is_active),
   };
 }
 
 export function serializeStudent(s: StudentRow, includeQrToken = true) {
+  const photoPath = (s.photo_path ?? '').trim();
   return {
     id: Number(s.id),
     nisn: s.nisn ?? '',
@@ -75,6 +93,8 @@ export function serializeStudent(s: StudentRow, includeQrToken = true) {
     gender: s.gender,
     classId: Number(s.class_id),
     parentPhone: s.parent_phone ?? '',
+    photoUrl: resolveEntityPhotoUrl('student', Number(s.id), s.photo_path, s.updated_at),
+    photoPath: /^https:\/\//i.test(photoPath) ? photoPath : null,
     qrToken: includeQrToken ? s.qr_token : '',
     isActive: Boolean(s.is_active),
   };

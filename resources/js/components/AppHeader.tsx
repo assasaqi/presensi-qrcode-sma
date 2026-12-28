@@ -142,15 +142,7 @@ function useNavModel() {
     href: '/teaching-schedules',
     label: 'Jadwal Mengajar',
     icon: <CalendarCheck size={18} className="icon-pink" aria-hidden="true" />,
-    isActive: (path) => path === '/teaching-schedules',
-  };
-
-  const scheduleRecapSubItem: SubNavItem = {
-    id: 'master-schedule-recap',
-    href: '/teaching-schedules/recap',
-    label: 'Rekap Jadwal Mengajar',
-    icon: <ChartBar size={18} className="icon-pink" aria-hidden="true" />,
-    isActive: (path) => path === '/teaching-schedules/recap',
+    isActive: (path) => path === '/teaching-schedules' || path === '/teaching-schedules/recap',
   };
 
   const picketSubItem: SubNavItem = {
@@ -187,13 +179,12 @@ function useNavModel() {
           isActive: (path) => path.startsWith('/classes'),
         },
         scheduleSubItem,
-        scheduleRecapSubItem,
         picketSubItem,
       ]
     : isPiket || isKepalaMadrasah
-      ? [scheduleRecapSubItem, picketSubItem]
+      ? [picketSubItem]
       : isWakaKurikulum
-        ? [teachersSubItem, scheduleSubItem, scheduleRecapSubItem, picketSubItem]
+        ? [teachersSubItem, scheduleSubItem, picketSubItem]
         : [];
 
   const allNavItems: NavItem[] = [
@@ -261,11 +252,11 @@ function useNavModel() {
     },
     {
       id: 'master',
-      href: isAdmin ? '/students' : isPiket || isKepalaMadrasah ? '/teaching-schedules/recap' : '/teachers',
+      href: isAdmin ? '/students' : isPiket || isKepalaMadrasah ? '/picket-schedules' : '/teachers',
       matchPrefix: isAdmin
         ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules']
         : isPiket || isKepalaMadrasah
-          ? ['/teaching-schedules/recap', '/picket-schedules']
+          ? ['/picket-schedules']
           : ['/teachers', '/teaching-schedules', '/picket-schedules'],
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,

@@ -34,13 +34,17 @@ function toFormData(value: Record<string, unknown>): FormData {
   for (const [key, item] of Object.entries(value)) {
     if (item === undefined || item === null) continue;
     if (item instanceof File || item instanceof Blob) {
-      form.append(key, item);
+      form.append(key, item, item instanceof File ? item.name : undefined);
     } else if (Array.isArray(item)) {
-      item.forEach((sub, idx) => {
-        if (sub !== undefined && sub !== null) {
-          form.append(`${key}[${idx}]`, sub instanceof File || sub instanceof Blob ? sub : String(sub));
-        }
-      });
+      if (item.length === 0) {
+        form.append(key, '[]');
+      } else {
+        item.forEach((sub, idx) => {
+          if (sub !== undefined && sub !== null) {
+            form.append(`${key}[${idx}]`, sub instanceof File || sub instanceof Blob ? sub : String(sub));
+          }
+        });
+      }
     } else if (typeof item === 'boolean') {
       form.append(key, item ? '1' : '0');
     } else {

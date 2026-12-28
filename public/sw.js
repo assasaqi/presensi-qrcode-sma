@@ -1,4 +1,4 @@
-const CACHE_NAME = 'presensiqr-shell-v5';
+const CACHE_NAME = 'presensiqr-shell-v6';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -11,7 +11,9 @@ const BYPASS_PREFIXES = [
   '/api/',
   '/up',
   '/school-logo',
+  '/photos/',
   '/import-template/',
+  '/calendar/export',
   '/guru/export',
   '/reports/',
   '/cards/export-pdf',

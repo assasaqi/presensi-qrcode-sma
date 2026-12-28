@@ -9,7 +9,13 @@ import {
   teacherMonthlyDataset,
   teacherMonthlyPages,
 } from '../export/datasets';
-import { LOGO_BUCKET, downloadLogo, resolveLogoDataUri } from '../export/logo';
+import {
+  downloadLogo,
+  downloadStoredMedia,
+  isExternalHttpUrl,
+  removeStoredMedia,
+  resolveLogoDataUri,
+} from '../export/logo';
 import {
   drawAttendanceReportPdf,
   drawCalendarYearPdf,
@@ -618,6 +624,46 @@ export async function schoolLogoAction(ctx: Ctx): Promise<Response> {
   });
 }
 
+/** GET /photos/:target/:id — layani foto profil guru/siswa (terautentikasi). */
+export async function entityPhotoAction(ctx: Ctx, target: 'teacher' | 'student', id: number): Promise<Response> {
+  const user = await requireUser(ctx);
+  const table = target === 'teacher' ? 'teachers' : 'students';
+  const selectCols = target === 'student' ? 'photo_path, class_id' : 'photo_path';
+  const { data, error } = await ctx.db.from(table).select(selectCols).eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+
+  const row = data as { photo_path?: string | null; class_id?: number | null };
+  if (
+    target === 'student' &&
+    user.role === 'wali_kelas' &&
+    !user.isStudentPicketToday &&
+    !user.homeroomClassIds.includes(Number(row.class_id))
+  ) {
+    throw new HttpError(403, 'Anda tidak berwenang mengakses foto siswa di luar perwalian.');
+  }
+
+  const path = (row.photo_path ?? '').trim();
+  if (!path) return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  if (isExternalHttpUrl(path)) {
+    return new Response(null, {
+      status: 302,
+      headers: { Location: path, 'Cache-Control': 'no-store' },
+    });
+  }
+
+  const file = await downloadStoredMedia(ctx, path);
+  if (!file) return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  return new Response(file.bytes as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      'Content-Type': file.mime,
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 /** GET /import-template/:type — unduh template impor XLSX. */
 export async function importTemplateAction(ctx: Ctx, type: 'teachers' | 'students'): Promise<Response> {
   await requireUser(ctx, ['admin']);
@@ -627,11 +673,6 @@ export async function importTemplateAction(ctx: Ctx, type: 'teachers' | 'student
 
 /** Hapus logo lama dari bucket (best effort). */
 export async function removeStoredLogo(ctx: Ctx, path: string | null | undefined): Promise<void> {
-  if (!path) return;
-  try {
-    await ctx.db.storage.from(LOGO_BUCKET).remove([path]);
-  } catch {
-    // abaikan kegagalan penghapusan berkas lama
-  }
+  await removeStoredMedia(ctx, path);
 }
 

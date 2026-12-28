@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.4.1',
+  version: '2.5.0',
   releasedAt: '28 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Judul halaman dan baris tombol aksi diratakan tengah secara responsif pada tampilan mobile dan tablet',
-    'Rekap bulanan mendukung matriks PDF seluruh guru aktif tanpa perlu memilih baris dan pratinjau PDF langsung aktif',
-    'Integrasi jadwal mengajar dengan hari operasional & aturan presensi serta teks tabel rapi maksimal 2 baris',
+    'Unggah & kompresi foto otomatis untuk Data Guru, Data Siswa, dan Logo Kop Surat beserta tampilan kolom foto',
+    'Kolom Pass dengan fitur lihat/sembunyikan & reset password guru, serta tab Akun Pengaturan khusus admin',
+    'Jadwal piket guru tampil 1 baris per hari operasional dengan centang banyak guru, dan pemindai QR mencegah scan berulang saat kartu ditahan',
   ],
 } as const;
 

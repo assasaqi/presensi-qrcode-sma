@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import type { Env } from './types';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -105,5 +106,50 @@ export async function verifySecret(secret: string, stored: string | null | undef
     return timingSafeEqual(actual, expected);
   } catch {
     return false;
+  }
+}
+
+export function resolveCredentialEncryptionKey(env: Env): string {
+  return (
+    (env.SUPABASE_SECRET_KEY || '').trim() ||
+    (env.SUPABASE_SERVICE_ROLE_KEY || '').trim() ||
+    'presensiqr-local-credential-key'
+  );
+}
+
+async function importAesGcmKey(secret: string): Promise<CryptoKey> {
+  const hash = await crypto.subtle.digest('SHA-256', utf8(secret) as BufferSource);
+  return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+/** Enkripsi teks rahasia menggunakan AES-256-GCM (`aes256gcm$ivB64$ctB64`). */
+export async function encryptCredentialSecret(plaintext: string, secret: string): Promise<string> {
+  const key = await importAesGcmKey(secret);
+  const iv = randomBytes(12);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    utf8(plaintext) as BufferSource,
+  );
+  return `aes256gcm$${toBase64(iv)}$${toBase64(new Uint8Array(ciphertext))}`;
+}
+
+/** Dekripsi teks rahasia format `aes256gcm$ivB64$ctB64`; null bila gagal. */
+export async function decryptCredentialSecret(stored: string | null | undefined, secret: string): Promise<string | null> {
+  if (!stored) return null;
+  const parts = stored.split('$');
+  if (parts.length !== 3 || parts[0] !== 'aes256gcm') return null;
+  try {
+    const iv = fromBase64(parts[1]);
+    const ct = fromBase64(parts[2]);
+    const key = await importAesGcmKey(secret);
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: iv as BufferSource },
+      key,
+      ct as BufferSource,
+    );
+    return fromUtf8(new Uint8Array(plain));
+  } catch {
+    return null;
   }
 }

@@ -5,6 +5,7 @@ import { NativeDialog } from '../components/NativeDialog';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { requestCurrentPosition } from '../services/geolocation';
+import { compressSchoolLogo } from '../services/imageCompression';
 import { AcademicYear, AttendanceRule, Role, SharedPageProps, Teacher, User } from '../types/attendance';
 
 type SettingsTab = 'school' | 'operational' | 'users' | 'security';
@@ -199,6 +200,7 @@ export default function SettingsPage() {
       .filter((u) => u.id !== editingUser?.id && u.teacherId != null)
       .map((u) => Number(u.teacherId)),
   );
+  const adminUsers = users.filter((u) => !isTeacherRole(u.role));
 
   const toggleDay = (dayId: number) => {
     const exists = operationalForm.data.operational_days.includes(dayId);
@@ -210,22 +212,28 @@ export default function SettingsPage() {
     }
   };
 
-  const handleLogoUpload = (input: HTMLInputElement) => {
+  const handleLogoUpload = async (input: HTMLInputElement) => {
     const file = input.files?.[0];
     if (!file) return;
     setUploadingLogo(true);
-    void mutate(
-      'POST',
-      '/settings/school/logo',
-      { logo: file },
-      {
-        forceFormData: true,
-        onFinish: () => {
-          setUploadingLogo(false);
-          input.value = '';
+    try {
+      const compressed = await compressSchoolLogo(file);
+      void mutate(
+        'POST',
+        '/settings/school/logo',
+        { logo: compressed },
+        {
+          forceFormData: true,
+          onFinish: () => {
+            setUploadingLogo(false);
+            input.value = '';
+          },
         },
-      },
-    );
+      );
+    } catch {
+      setUploadingLogo(false);
+      input.value = '';
+    }
   };
 
   const openRuleCreate = () => {
@@ -784,7 +792,7 @@ export default function SettingsPage() {
             <div className="panel-table-head">
               <div>
                 <h2 className="panel-table-title">Akun Pengguna &amp; PIN Pemindai QR</h2>
-                <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, Wali Kelas, dan PIN keluar Pemindai QR</div>
+                <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, Kepala Sekolah, dan PIN keluar Pemindai QR</div>
               </div>
             </div>
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel akun pengguna">
@@ -801,7 +809,11 @@ export default function SettingsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u, idx) => {
+                  {adminUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="empty-row">Belum ada akun admin/manajemen.</td>
+                    </tr>
+                  ) : adminUsers.map((u, idx) => {
                     const isSelf = auth.user?.id === u.id;
                     return (
                       <tr key={u.id}>
@@ -812,7 +824,7 @@ export default function SettingsPage() {
                             {isSelf && <span className="cell-sub"> (Anda)</span>}
                           </span>
                         </td>
-                        <td className="mono" style={{ fontSize: '0.8rem' }}>{u.username}</td>
+                        <td className="mono">{u.username}</td>
                         <td>
                           <span className="status-tag" data-tone={u.role === 'admin' ? 'info' : 'neutral'}>
                             {ROLE_LABELS[u.role]}
@@ -1052,8 +1064,6 @@ export default function SettingsPage() {
                   <option value="admin">Super Admin</option>
                   <option value="piket">Petugas Piket</option>
                   <option value="kepala_madrasah">Kepala Sekolah</option>
-                  <option value="wali_kelas">Wali Kelas</option>
-                  <option value="guru">Guru</option>
                 </select>
               </div>
 

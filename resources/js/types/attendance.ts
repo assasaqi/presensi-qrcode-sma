@@ -73,6 +73,8 @@ export interface Teacher {
   position: string;
   additionalTasks?: string[];
   phone: string;
+  photoUrl?: string | null;
+  photoPath?: string | null;
   qrToken: string;
   isActive: boolean;
 }
@@ -85,6 +87,8 @@ export interface Student {
   gender: 'L' | 'P';
   classId: number;
   parentPhone: string;
+  photoUrl?: string | null;
+  photoPath?: string | null;
   qrToken: string;
   isActive: boolean;
 }
