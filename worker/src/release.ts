@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.4.0',
-  releasedAt: '27 Desember 2026',
+  version: '2.4.1',
+  releasedAt: '28 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
+    'Judul halaman dan baris tombol aksi diratakan tengah secara responsif pada tampilan mobile dan tablet',
     'Rekap bulanan mendukung matriks PDF seluruh guru aktif tanpa perlu memilih baris dan pratinjau PDF langsung aktif',
-    'Pembaruan label kolom, form, log perubahan, dan ekspor dari Catatan menjadi Keterangan serta teks tabel maksimal 2 baris',
-    'Integrasi jadwal mengajar dengan hari operasional & aturan presensi, tab pill berbingkai, serta status teks polos tanpa background',
+    'Integrasi jadwal mengajar dengan hari operasional & aturan presensi serta teks tabel rapi maksimal 2 baris',
   ],
 } as const;
 

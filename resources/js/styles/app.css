@@ -772,6 +772,34 @@
     .main-kiosk {
       padding: 0.35rem 0.65rem 1.25rem;
     }
+
+    .page-header {
+      justify-content: center;
+      text-align: center;
+      gap: 0.65rem 0.75rem;
+    }
+
+    .page-header > div:first-child,
+    .page-header > .schedule-page-title-row {
+      inline-size: 100%;
+      text-align: center;
+      justify-content: center;
+    }
+
+    .page-header > .page-title,
+    .page-title {
+      inline-size: 100%;
+      text-align: center;
+    }
+
+    .page-actions,
+    .page-header > .page-actions.panel-table-actions {
+      inline-size: auto;
+      max-inline-size: 100%;
+      flex-wrap: wrap;
+      justify-content: center;
+      overflow-x: visible;
+    }
   }
 
   .page-header {
@@ -5499,21 +5527,24 @@
 
     .page-header {
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       gap: 0.65rem 0.75rem;
-      text-align: start;
+      text-align: center;
     }
 
     .page-header > div:first-child,
     .page-header > .schedule-page-title-row {
-      flex: 0 1 auto;
+      flex: 1 1 100%;
+      inline-size: 100%;
       min-inline-size: 0;
-      justify-content: flex-start;
+      text-align: center;
+      justify-content: center;
     }
 
+    .page-header > .page-title,
     .page-title {
-      inline-size: auto;
-      text-align: start;
+      inline-size: 100%;
+      text-align: center;
     }
 
     .page-actions,
@@ -5521,7 +5552,7 @@
       inline-size: auto;
       max-inline-size: 100%;
       flex-wrap: wrap;
-      justify-content: flex-start;
+      justify-content: center;
       overflow-x: visible;
     }
 
