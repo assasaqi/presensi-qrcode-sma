@@ -1,4 +1,4 @@
-import { HttpError, requireUser, type Ctx } from '../context';
+import { activeAcademicYearId, HttpError, requireUser, type Ctx } from '../context';
 import { DAY_LABELS } from '../time';
 import type { TeacherPicketScheduleRow } from '../types';
 import { failure, intOrNull, isHHmm, readBody, text, timeToMinutes, type Data } from '../validate';
@@ -213,10 +213,13 @@ async function findPicket(ctx: Ctx, id: number): Promise<TeacherPicketScheduleRo
 /** POST /picket-schedules */
 export async function storePicketScheduleAction(ctx: Ctx): Promise<Response> {
   await requireUser(ctx, ['admin'], true);
+  const yearId = await activeAcademicYearId(ctx.db);
+  if (!yearId) failure({ teacher_ids: 'Belum ada tahun ajaran aktif.' });
   const { data } = await readBody(ctx);
   const input = await validatePicketDayInput(ctx, data);
   const nowIso = new Date().toISOString();
   const rows = input.teacherIds.map((teacherId) => ({
+    academic_year_id: yearId,
     teacher_id: teacherId,
     day_of_week: input.dayOfWeek,
     jam_masuk: input.jamMasuk,
@@ -245,13 +248,20 @@ export async function syncPicketDayAction(ctx: Ctx, day: number): Promise<Respon
   if (!Number.isInteger(day) || day < 1 || day > 7) {
     throw new HttpError(404, 'Hari jadwal piket tidak valid.');
   }
+  const yearId = await activeAcademicYearId(ctx.db);
+  if (!yearId) failure({ teacher_ids: 'Belum ada tahun ajaran aktif.' });
   const { data } = await readBody(ctx);
   const input = await validatePicketDayInput(ctx, data, day);
-  const { error: deleteErr } = await ctx.db.from('teacher_picket_schedules').delete().eq('day_of_week', day);
+  const { error: deleteErr } = await ctx.db
+    .from('teacher_picket_schedules')
+    .delete()
+    .eq('day_of_week', day)
+    .eq('academic_year_id', yearId);
   if (deleteErr) throw new Error(deleteErr.message);
 
   const nowIso = new Date().toISOString();
   const rows = input.teacherIds.map((teacherId) => ({
+    academic_year_id: yearId,
     teacher_id: teacherId,
     day_of_week: day,
     jam_masuk: input.jamMasuk,
@@ -280,7 +290,13 @@ export async function destroyPicketDayAction(ctx: Ctx, day: number): Promise<Res
   if (!Number.isInteger(day) || day < 1 || day > 7) {
     throw new HttpError(404, 'Hari jadwal piket tidak valid.');
   }
-  const { error } = await ctx.db.from('teacher_picket_schedules').delete().eq('day_of_week', day);
+  const yearId = await activeAcademicYearId(ctx.db);
+  if (!yearId) throw new HttpError(422, 'Belum ada tahun ajaran aktif.');
+  const { error } = await ctx.db
+    .from('teacher_picket_schedules')
+    .delete()
+    .eq('day_of_week', day)
+    .eq('academic_year_id', yearId);
   if (error) throw new Error(error.message);
   const dayLabel = DAY_LABELS[day] ?? '-';
   return flashSuccess(ctx, `Jadwal piket hari ${dayLabel} berhasil dihapus.`);

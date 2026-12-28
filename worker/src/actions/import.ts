@@ -93,6 +93,9 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
 
   // Peta nama kelas (tahun ajaran aktif) → id untuk impor siswa.
   const activeYear = await activeAcademicYearRow(ctx.db);
+  if (type === 'students' && !activeYear) {
+    return flashError(ctx, 'Aktifkan tahun ajaran terlebih dahulu sebelum mengimpor data siswa.');
+  }
   const classRows = await selectAll<{ id: number; name: string }>(() => {
     let q = ctx.db.from('classes').select('id, name').order('id');
     if (activeYear) q = q.eq('academic_year_id', activeYear.id);
@@ -173,7 +176,9 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
         continue;
       }
       if (col0 !== '') {
-        const { data: dup, error } = await ctx.db.from('students').select('id').eq('nisn', col0).limit(1);
+        let dupQ = ctx.db.from('students').select('id').eq('nisn', col0);
+        if (activeYear) dupQ = dupQ.eq('academic_year_id', activeYear.id);
+        const { data: dup, error } = await dupQ.limit(1);
         if (error) throw new Error(error.message);
         if ((dup ?? []).length > 0) {
           skipped++;
@@ -184,6 +189,7 @@ export async function importExcelAction(ctx: Ctx, type: 'teachers' | 'students')
       const parentPhone = String(cells[4] ?? '').trim() || null;
       const qrToken = await generateUniqueQrToken(ctx, 'students', 'STD', generatedTokens);
       const { error } = await ctx.db.from('students').insert({
+        academic_year_id: activeYear!.id,
         nisn: col0 === '' ? null : col0,
         name: col1,
         gender: genderRaw,

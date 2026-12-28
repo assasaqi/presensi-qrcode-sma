@@ -1,8 +1,8 @@
 import { PICKET_KEGIATAN_OPTIONS } from '../actions/picket';
-import type { Ctx } from '../context';
+import { activeAcademicYearId, type Ctx } from '../context';
 import { selectAll } from '../db';
-import { serializePicketSchedule, serializeRule, teacherPositionLabel } from '../serialize';
-import type { AttendanceRuleRow, TeacherPicketScheduleRow, TeacherRow } from '../types';
+import { serializeAcademicYear, serializePicketSchedule, serializeRule, teacherPositionLabel } from '../serialize';
+import type { AcademicYearRow, AttendanceRuleRow, TeacherPicketScheduleRow, TeacherRow } from '../types';
 import { baseProps } from './shared';
 
 type PicketRowWithTeacher = TeacherPicketScheduleRow & {
@@ -13,14 +13,17 @@ type PicketRowWithTeacher = TeacherPicketScheduleRow & {
 };
 
 export async function renderPicketSchedules(ctx: Ctx): Promise<Record<string, unknown>> {
-  const [schedules, teachers, rulesRes, base] = await Promise.all([
-    selectAll<PicketRowWithTeacher>(() =>
-      ctx.db
+  const activeYearId = await activeAcademicYearId(ctx.db);
+  const [schedules, teachers, rulesRes, yearsRes, base] = await Promise.all([
+    selectAll<PicketRowWithTeacher>(() => {
+      let q = ctx.db
         .from('teacher_picket_schedules')
         .select('*, teachers!teacher_id(name, nip, is_active)')
         .order('day_of_week')
-        .order('id') as never,
-    ),
+        .order('id');
+      if (activeYearId) q = q.eq('academic_year_id', activeYearId);
+      return q as never;
+    }),
     selectAll<Pick<TeacherRow, 'id' | 'name' | 'nip' | 'position' | 'is_active'>>(() =>
       ctx.db
         .from('teachers')
@@ -30,11 +33,13 @@ export async function renderPicketSchedules(ctx: Ctx): Promise<Record<string, un
         .order('id') as never,
     ),
     ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
+    ctx.db.from('academic_years').select('*').order('is_active', { ascending: false }).order('id', { ascending: false }),
     baseProps(ctx),
   ]);
 
   return {
     ...base,
+    academicYears: ((yearsRes.data ?? []) as AcademicYearRow[]).map(serializeAcademicYear),
     attendanceRules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
     schedules: schedules.map(serializePicketSchedule),
     teachers: teachers.map((t) => ({

@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.5.0',
+  version: '2.6.0',
   releasedAt: '28 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Unggah & kompresi foto otomatis untuk Data Guru, Data Siswa, dan Logo Kop Surat beserta tampilan kolom foto',
-    'Kolom Pass dengan fitur lihat/sembunyikan & reset password guru, serta tab Akun Pengaturan khusus admin',
-    'Jadwal piket guru tampil 1 baris per hari operasional dengan centang banyak guru, dan pemindai QR mencegah scan berulang saat kartu ditahan',
+    'Pemisahan data Kelas, Siswa, Jadwal Mengajar, & Jadwal Piket per Tahun Ajaran serta fitur Tarik Data dari periode sebelumnya',
+    'Desain ulang Kartu QR 2 sisi KTP vertikal dengan banner hijau, foto 3×4, dan badge logo lembaga di tengah QR Code',
+    'Pembacaan kelas siswa oleh suara TTS Kiosk, cetak @page margin 0 tanpa footer browser, serta perbaikan dialog & DatePicker di mobile',
   ],
 } as const;
 

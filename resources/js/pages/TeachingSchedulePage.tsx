@@ -1,16 +1,17 @@
 import {
+  ArrowsDownUp,
   ChartBar,
   Plus,
   Trash,
   Warning,
 } from '@phosphor-icons/react';
 import { FormEvent, useMemo, useState } from 'react';
+import { CarryOverModal } from '../components/CarryOverModal';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import {
-  buildOperationalSummary,
   buildTeachingSlotRanges,
   DAY_LABELS,
   DEFAULT_SLOT_COUNT,
@@ -18,7 +19,7 @@ import {
 } from '../services/operationalSlots';
 import { teacherToneStyle } from '../services/scheduleColor';
 import { MAPEL_GROUPS, MAPEL_SET } from '../services/teacherMapel';
-import { AttendanceRule, SharedPageProps } from '../types/attendance';
+import { AcademicYear, AttendanceRule, SharedPageProps } from '../types/attendance';
 
 interface ScheduleRow {
   id: number;
@@ -45,6 +46,7 @@ interface TeachingScheduleProps extends SharedPageProps {
   teachers: TeacherOption[];
   classes: string[];
   attendanceRules?: AttendanceRule[];
+  academicYears?: AcademicYear[];
 }
 
 interface ScheduleFormData {
@@ -101,7 +103,15 @@ function buildClassOptions(classes: string[], schedules: ScheduleRow[]): string[
 export default function TeachingSchedulePage() {
   const { props } = usePage<TeachingScheduleProps>();
   const { mutate } = useAppNavigation();
-  const { schedules, teachers, classes, schoolSetting, activeAcademicYear, attendanceRules } = props;
+  const {
+    schedules,
+    teachers,
+    classes,
+    schoolSetting,
+    activeAcademicYear,
+    attendanceRules,
+    academicYears = [],
+  } = props;
 
   const operationalDayOrder = useMemo(
     () => getOperationalDays(schoolSetting?.operationalDays),
@@ -115,10 +125,6 @@ export default function TeachingSchedulePage() {
     () => buildTeachingSlotRanges(attendanceRules, operationalDayOrder, SLOT_COUNT),
     [attendanceRules, operationalDayOrder],
   );
-  const operationalSummary = useMemo(
-    () => buildOperationalSummary(schoolSetting?.operationalDays, attendanceRules),
-    [schoolSetting?.operationalDays, attendanceRules],
-  );
 
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState<string>(
@@ -126,6 +132,7 @@ export default function TeachingSchedulePage() {
   );
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [carryOverOpen, setCarryOverOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<ScheduleRow | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmActionState | null>(null);
 
@@ -359,6 +366,7 @@ export default function TeachingSchedulePage() {
   return (
     <>
       <Head title="Jadwal Mengajar" />
+      <style>{`@page { size: A4 landscape; margin: 0; }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -370,15 +378,16 @@ export default function TeachingSchedulePage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Jadwal Mengajar</h1>
-            <div className="cell-sub" style={{ marginTop: '0.2rem' }}>
-              Operasional: {operationalSummary.summaryText}
-            </div>
           </div>
           <div className="page-actions panel-table-actions">
             <Link href="/teaching-schedules/recap" className="btn btn-tonal btn-sm">
               <ChartBar size={16} className="icon-pink" aria-hidden="true" />
               <span>Rekap Jam</span>
             </Link>
+            <button type="button" className="btn btn-sm" onClick={() => setCarryOverOpen(true)}>
+              <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+              <span>Tarik Data</span>
+            </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => openCreate()}>
               <Plus size={16} aria-hidden="true" />
               <span>Tambah Jadwal</span>
@@ -741,6 +750,15 @@ export default function TeachingSchedulePage() {
           </button>
         </div>
       </NativeDialog>
+
+      <CarryOverModal
+        open={carryOverOpen}
+        onClose={() => setCarryOverOpen(false)}
+        type="teaching_schedules"
+        typeLabel="Jadwal Mengajar"
+        academicYears={academicYears}
+        activeAcademicYear={activeAcademicYear}
+      />
     </>
   );
 }

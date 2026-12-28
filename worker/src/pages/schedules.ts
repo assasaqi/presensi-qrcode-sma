@@ -1,9 +1,9 @@
 import { normalizeClass, parseJamSlots } from '../actions/schedules';
-import { activeAcademicYearRow, type Ctx } from '../context';
+import { activeAcademicYearId, activeAcademicYearRow, type Ctx } from '../context';
 import { selectAll } from '../db';
-import { serializeRule, teacherPositionLabel } from '../serialize';
+import { serializeAcademicYear, serializeRule, teacherPositionLabel } from '../serialize';
 import { DAY_LABELS } from '../time';
-import type { AttendanceRuleRow, TeacherRow, TeachingScheduleRow } from '../types';
+import type { AcademicYearRow, AttendanceRuleRow, TeacherRow, TeachingScheduleRow } from '../types';
 import { baseProps } from './shared';
 
 interface ScheduleWithTeacher extends TeachingScheduleRow {
@@ -36,13 +36,18 @@ export function serializeScheduleWithTeacher(row: ScheduleWithTeacher) {
 }
 
 export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, unknown>> {
-  const schedules = await selectAll<ScheduleWithTeacher>(() =>
-    ctx.db
+  const activeYear = await activeAcademicYearRow(ctx.db);
+  const activeYearId = activeYear ? Number(activeYear.id) : null;
+
+  const schedules = await selectAll<ScheduleWithTeacher>(() => {
+    let q = ctx.db
       .from('teaching_schedules')
       .select('*, teachers!teacher_id(name, nip, position, is_active)')
       .order('day_of_week')
-      .order('id') as never,
-  );
+      .order('id');
+    if (activeYearId) q = q.eq('academic_year_id', activeYearId);
+    return q as never;
+  });
 
   const teachers = await selectAll<Pick<TeacherRow, 'id' | 'name' | 'nip' | 'position' | 'is_active'>>(() =>
     ctx.db
@@ -53,7 +58,6 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
       .order('id') as never,
   );
 
-  const activeYear = await activeAcademicYearRow(ctx.db);
   let classQuery = ctx.db.from('classes').select('name, id').order('name').order('id');
   if (activeYear) classQuery = classQuery.eq('academic_year_id', activeYear.id);
   const { data: classRows } = await classQuery;
@@ -66,12 +70,14 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
     }
   }
 
-  const [base, rulesRes] = await Promise.all([
+  const [base, rulesRes, yearsRes] = await Promise.all([
     baseProps(ctx),
     ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
+    ctx.db.from('academic_years').select('*').order('is_active', { ascending: false }).order('id', { ascending: false }),
   ]);
   return {
     ...base,
+    academicYears: ((yearsRes.data ?? []) as AcademicYearRow[]).map(serializeAcademicYear),
     attendanceRules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
     schedules: schedules.map(serializeScheduleWithTeacher),
     teachers: teachers.map((t) => ({
@@ -86,10 +92,13 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
 }
 
 export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<string, unknown>> {
+  const activeYearId = await activeAcademicYearId(ctx.db);
   const [schedules, teachers, classRes] = await Promise.all([
-    selectAll<TeachingScheduleRow>(() =>
-      ctx.db.from('teaching_schedules').select('*').order('day_of_week').order('id') as never,
-    ),
+    selectAll<TeachingScheduleRow>(() => {
+      let q = ctx.db.from('teaching_schedules').select('*').order('day_of_week').order('id');
+      if (activeYearId) q = q.eq('academic_year_id', activeYearId);
+      return q as never;
+    }),
     selectAll<Pick<TeacherRow, 'id' | 'name' | 'nip' | 'position' | 'is_active'>>(() =>
       ctx.db
         .from('teachers')
@@ -98,7 +107,11 @@ export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<stri
         .order('name')
         .order('id') as never,
     ),
-    ctx.db.from('classes').select('name').order('name'),
+    (() => {
+      let q = ctx.db.from('classes').select('name').order('name');
+      if (activeYearId) q = q.eq('academic_year_id', activeYearId);
+      return q;
+    })(),
   ]);
 
   const canonicalClassNames = new Map<string, string>();

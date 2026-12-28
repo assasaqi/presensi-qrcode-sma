@@ -1,10 +1,11 @@
 import { generateForDate } from '../alpa';
-import { getSetting, HttpError, jsonResponse, requireUser, type Ctx } from '../context';
+import { activeAcademicYearId, getSetting, HttpError, jsonResponse, requireUser, type Ctx } from '../context';
+import { selectAll } from '../db';
 import { findHolidayOnDate } from '../holiday';
 import { distanceMetersTo, hasConfiguredLocation, verifyActorLocation } from '../location';
 import { getTodayAttendances } from '../pages/kiosk';
-import { operationalDays } from '../pages/shared';
-import { serializeAttendance } from '../serialize';
+import { loadClasses, loadTeachers, mapClass, operationalDays } from '../pages/shared';
+import { serializeAttendance, serializeStudent, serializeTeacher } from '../serialize';
 import { processScan } from '../scan';
 import { isoDayFromDate, nowInTz, parseIsoDate } from '../time';
 import type { AttendanceRow, SchoolSettingRow, StudentRow, TeacherRow } from '../types';
@@ -407,6 +408,30 @@ export async function todayAttendanceAction(ctx: Ctx): Promise<Response> {
   const user = await requireUser(ctx, ['admin', 'piket', 'wali_kelas'], { allowStudentPicket: true });
   const setting = await getSetting(ctx);
   const today = nowInTz(setting.timezone).date;
-  const rows = await getTodayAttendances(ctx, today, user);
-  return jsonResponse(ctx, { today, attendances: rows.map(serializeAttendance) }, 200);
+  const isStudentPicketOnly =
+    user.role !== 'admin' && user.role !== 'piket' && Boolean(user.isStudentPicketToday);
+  const activeYearId = await activeAcademicYearId(ctx.db);
+
+  const [rows, classes, students, teachers] = await Promise.all([
+    getTodayAttendances(ctx, today, user),
+    loadClasses(ctx, { withTeacher: false, activeYearOnly: true }),
+    selectAll<StudentRow>(() => {
+      let q = ctx.db.from('students').select('*').order('name').order('id');
+      if (activeYearId) q = q.eq('academic_year_id', activeYearId);
+      return q as never;
+    }),
+    isStudentPicketOnly ? Promise.resolve([] as TeacherRow[]) : loadTeachers(ctx),
+  ]);
+
+  return jsonResponse(
+    ctx,
+    {
+      today,
+      attendances: rows.map(serializeAttendance),
+      classes: classes.map((c) => mapClass(c, false)),
+      students: students.map((s) => serializeStudent(s, false)),
+      teachers: teachers.map((t) => serializeTeacher(t, false)),
+    },
+    200,
+  );
 }

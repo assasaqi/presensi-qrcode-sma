@@ -59,6 +59,19 @@ const ROLE_LABELS: Record<Role, string> = {
   kepala_madrasah: 'Kepala Sekolah',
 };
 
+const ACADEMIC_YEAR_OPTIONS = ['2025/2026', '2026/2027', '2027/2028'] as const;
+
+function resolveAcademicYearDates(
+  name: string,
+  semester: 'ganjil' | 'genap',
+): { start_date: string; end_date: string } {
+  const startYear = Number.parseInt(name.split('/')[0] ?? '', 10) || 2026;
+  if (semester === 'ganjil') {
+    return { start_date: `${startYear}-07-01`, end_date: `${startYear}-12-31` };
+  }
+  return { start_date: `${startYear + 1}-01-01`, end_date: `${startYear + 1}-06-30` };
+}
+
 const isTeacherRole = (role: Role): boolean => role === 'guru' || role === 'wali_kelas';
 
 // Username akun guru mengikuti PegID (kolom NIP di data guru), atau NUPTK bila PegID kosong.
@@ -178,10 +191,30 @@ export default function SettingsPage() {
   const yearForm = useForm({
     name: '2026/2027',
     semester: 'genap' as 'ganjil' | 'genap',
-    start_date: '2027-01-04',
-    end_date: '2027-06-19',
+    ...resolveAcademicYearDates('2026/2027', 'genap'),
     is_active: false,
   });
+
+  const openYearModal = () => {
+    yearForm.clearErrors();
+    yearForm.setData({
+      name: '2026/2027',
+      semester: 'genap',
+      ...resolveAcademicYearDates('2026/2027', 'genap'),
+      is_active: false,
+    });
+    setYearModalOpen(true);
+  };
+
+  const handleYearNameChange = (nextName: string) => {
+    const dates = resolveAcademicYearDates(nextName, yearForm.data.semester);
+    yearForm.setData({ ...yearForm.data, name: nextName, ...dates });
+  };
+
+  const handleYearSemesterChange = (nextSemester: 'ganjil' | 'genap') => {
+    const dates = resolveAcademicYearDates(yearForm.data.name, nextSemester);
+    yearForm.setData({ ...yearForm.data, semester: nextSemester, ...dates });
+  };
 
   const userForm = useForm({
     name: '',
@@ -641,7 +674,7 @@ export default function SettingsPage() {
                   <h2 className="panel-table-title">Daftar Tahun Ajaran</h2>
                   <div className="panel-table-meta">Menentukan rombongan belajar aktif dan cakupan Wali Kelas</div>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={() => setYearModalOpen(true)}>
+                <button type="button" className="btn btn-primary" onClick={openYearModal}>
                   <md-ripple />
                   <Plus size={18} aria-hidden="true" />
                   <span>Tambah Tahun Ajaran</span>
@@ -1366,15 +1399,19 @@ export default function SettingsPage() {
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="ay-name">Tahun Ajaran</label>
-                <input
+                <select
                   id="ay-name"
-                  type="text"
                   className="control-input num"
-                  placeholder="Contoh: 2026/2027"
                   value={yearForm.data.name}
-                  onChange={(e) => yearForm.setData('name', e.target.value)}
+                  onChange={(e) => handleYearNameChange(e.target.value)}
                   required
-                />
+                >
+                  {ACADEMIC_YEAR_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="field">
                 <label htmlFor="ay-sem">Semester</label>
@@ -1382,7 +1419,7 @@ export default function SettingsPage() {
                   id="ay-sem"
                   className="control-input"
                   value={yearForm.data.semester}
-                  onChange={(e) => yearForm.setData('semester', e.target.value as 'ganjil' | 'genap')}
+                  onChange={(e) => handleYearSemesterChange(e.target.value as 'ganjil' | 'genap')}
                 >
                   <option value="ganjil">Ganjil</option>
                   <option value="genap">Genap</option>

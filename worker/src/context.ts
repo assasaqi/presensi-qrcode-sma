@@ -190,11 +190,14 @@ export async function hasStudentPicketScheduleToday(
     tz = ((settingRow as { timezone?: string | null } | null)?.timezone ?? '').trim() || 'Asia/Jakarta';
   }
   const todayIsoDay = nowInTz(tz).isoDay;
-  const { data } = await db
+  const yearId = await activeAcademicYearId(db);
+  let q = db
     .from('teacher_picket_schedules')
     .select('kegiatan')
     .eq('teacher_id', teacherId)
     .eq('day_of_week', todayIsoDay);
+  if (yearId) q = q.eq('academic_year_id', yearId);
+  const { data } = await q;
   return ((data ?? []) as { kegiatan?: unknown }[]).some((row) => hasStudentPicketTask(row.kegiatan));
 }
 

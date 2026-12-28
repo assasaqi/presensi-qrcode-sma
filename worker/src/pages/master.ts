@@ -1,4 +1,4 @@
-import { type Ctx } from '../context';
+import { activeAcademicYearId, type Ctx } from '../context';
 import { selectAll } from '../db';
 import { listTeacherCredentialIds } from '../export/logo';
 import {
@@ -75,13 +75,20 @@ export async function renderMaster(ctx: Ctx, tab: MasterTab): Promise<Record<str
     };
   }
 
-  const [academicYears, classes, teachers, students, userAccounts, credentialIds] = await Promise.all([
+  const [academicYears, activeYearId, teachers] = await Promise.all([
     loadAcademicYears(ctx),
-    loadClasses(ctx, { withTeacher: false }),
+    activeAcademicYearId(ctx.db),
     loadTeachersForMaster(ctx),
-    selectAll<StudentRow>(() =>
-      ctx.db.from('students').select('*').order('is_active', { ascending: false }).order('name').order('id') as never,
-    ),
+  ]);
+
+  const [classes, students, userAccounts, credentialIds] = await Promise.all([
+    loadClasses(ctx, { withTeacher: false, activeYearOnly: true }),
+    selectAll<StudentRow>(() => {
+      let q = ctx.db.from('students').select('*').order('is_active', { ascending: false }).order('name').order('id');
+      if (activeYearId) q = q.eq('academic_year_id', activeYearId);
+      else q = q.eq('academic_year_id', -1);
+      return q as never;
+    }),
     selectAll<{ teacher_id: number | null }>(() =>
       ctx.db.from('users').select('teacher_id').not('teacher_id', 'is', null).order('id') as never,
     ),

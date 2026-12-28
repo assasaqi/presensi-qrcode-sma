@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { renderQrToDataUrl } from '../services/qrCodeRender';
 
-export function QrCodeImage({ value, size = 120, label }: { value: string; size?: number; label: string }) {
+export function QrCodeImage({
+  value,
+  size = 120,
+  label,
+  logoUrl,
+}: {
+  value: string;
+  size?: number;
+  label: string;
+  logoUrl?: string | null;
+}) {
   const [dataUrl, setDataUrl] = useState<string>('');
 
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(value, { width: size, margin: 1, errorCorrectionLevel: 'M' })
+    renderQrToDataUrl(value, { size: Math.max(size, 220), logoUrl })
       .then((url) => {
         if (active) setDataUrl(url);
       })
@@ -14,7 +24,7 @@ export function QrCodeImage({ value, size = 120, label }: { value: string; size?
     return () => {
       active = false;
     };
-  }, [value, size]);
+  }, [value, size, logoUrl]);
 
   if (!dataUrl) {
     return (

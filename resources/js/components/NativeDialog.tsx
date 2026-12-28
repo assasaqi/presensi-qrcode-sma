@@ -39,6 +39,9 @@ export function NativeDialog({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDialogElement>) => {
     if (preventLightDismiss || !dialogRef.current) return;
+    if (e.target !== dialogRef.current) return;
+    const targetEl = e.target as Element | null;
+    if (targetEl?.closest?.('[popover], .calendar-popover')) return;
     const r = dialogRef.current.getBoundingClientRect();
     const outside =
       e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;

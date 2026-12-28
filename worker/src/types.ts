@@ -78,6 +78,7 @@ export interface ClassRow {
 
 export interface StudentRow {
   id: number;
+  academic_year_id?: number;
   nisn: string | null;
   nis: string | null;
   name: string;
@@ -147,6 +148,7 @@ export interface AttendanceLogRow {
 
 export interface TeachingScheduleRow {
   id: number;
+  academic_year_id?: number;
   teacher_id: number;
   day_of_week: number;
   mapel: string;
@@ -157,6 +159,7 @@ export interface TeachingScheduleRow {
 
 export interface TeacherPicketScheduleRow {
   id: number;
+  academic_year_id?: number;
   teacher_id: number;
   day_of_week: number;
   jam_masuk: string | null;

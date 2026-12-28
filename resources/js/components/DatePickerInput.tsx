@@ -171,6 +171,8 @@ export function DatePickerInput({
         role="dialog"
         aria-label="Pemilih Tanggal"
         style={{ positionAnchor: anchorName } as React.CSSProperties}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         {...({ popover: 'auto' } as Record<string, string>)}
       >
         <div className="calendar-header">
@@ -328,6 +330,8 @@ export function MonthPickerInput({
         role="dialog"
         aria-label="Pemilih Bulan"
         style={{ positionAnchor: anchorName } as React.CSSProperties}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         {...({ popover: 'auto' } as Record<string, string>)}
       >
         <div className="calendar-header">

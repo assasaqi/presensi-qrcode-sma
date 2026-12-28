@@ -616,10 +616,51 @@ export interface QrCardItem {
   sub: string;
   token: string;
   badge: string;
+  photo?: ExportLogo | null;
+  isTeacher?: boolean;
 }
 
-function drawQrVector(doc: jsPDF, text: string, x: number, y: number, size: number): void {
-  const qr = QRCodeCore.create(text, { errorCorrectionLevel: 'M' });
+function drawGreenBannerGradient(doc: jsPDF, x: number, y: number, w: number, h: number): void {
+  const steps = 18;
+  const startRgb: RGB = [11, 93, 59];
+  const endRgb: RGB = [30, 163, 85];
+  const sliceW = w / steps;
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    const r = Math.round(startRgb[0] + (endRgb[0] - startRgb[0]) * t);
+    const g = Math.round(startRgb[1] + (endRgb[1] - startRgb[1]) * t);
+    const b = Math.round(startRgb[2] + (endRgb[2] - startRgb[2]) * t);
+    doc.setFillColor(r, g, b);
+    doc.rect(x + i * sliceW, y, sliceW + 0.15, h, 'F');
+  }
+}
+
+function fitBannerFontSize(doc: jsPDF, text: string, maxWidth: number, startPt: number, minPt: number): number {
+  let size = startPt;
+  doc.setFontSize(size);
+  while (size > minPt && doc.getTextWidth(text) > maxWidth) {
+    size -= 0.25;
+    doc.setFontSize(size);
+  }
+  return size;
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'QR';
+  return parts.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
+}
+
+function drawQrVector(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  logo?: ExportLogo | null,
+): void {
+  const hasLogo = Boolean(logo?.dataUrl);
+  const qr = QRCodeCore.create(text, { errorCorrectionLevel: hasLogo ? 'H' : 'M' });
   const modules = qr.modules;
   const n = modules.size;
   const quiet = 4;
@@ -635,102 +676,199 @@ function drawQrVector(doc: jsPDF, text: string, x: number, y: number, size: numb
       }
     }
   }
+
+  if (logo?.dataUrl) {
+    const badgeSize = size * 0.24;
+    const bx = x + (size - badgeSize) / 2;
+    const by = y + (size - badgeSize) / 2;
+    const pad = badgeSize * 0.14;
+    try {
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(209, 250, 229);
+      doc.setLineWidth(0.25);
+      doc.roundedRect(bx, by, badgeSize, badgeSize, 1.2, 1.2, 'FD');
+      doc.addImage(
+        logo.dataUrl,
+        logo.format,
+        bx + pad,
+        by + pad,
+        badgeSize - pad * 2,
+        badgeSize - pad * 2,
+      );
+    } catch {
+      // Fallback: jika gambar logo tidak valid, biarkan QR polos
+    }
+  }
 }
 
-function drawQrCard(doc: jsPDF, card: QrCardItem, setting: SchoolSettingRow, x: number, y: number): void {
-  // Ukuran kartu KTP ID-1 portrait (53.98 x 85.60 mm)
+function drawQrCardFront(doc: jsPDF, card: QrCardItem, setting: SchoolSettingRow, x: number, y: number): void {
   const W = 53.98;
   const H = 85.6;
   const bannerH = 11.5;
 
-  // Latar kartu putih bersih
   setColor(doc, 'setFillColor', COLOR.white);
   doc.rect(x, y, W, H, 'F');
-
-  // Header Royal Deep Blue (#001b7f) selaras tema web app
-  doc.setFillColor(0, 27, 127);
-  doc.rect(x, y, W, bannerH, 'F');
+  drawGreenBannerGradient(doc, x, y, W, bannerH);
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.8);
-  const schoolLine = fitText(doc, pdfSafe(setting.name || 'PresensiQR'), W - 5);
-  doc.text(schoolLine, x + W / 2, y + 4.7, { align: 'center', baseline: 'middle' });
+  const schoolTitle = pdfSafe(setting.name || 'PresensiQR');
+  fitBannerFontSize(doc, schoolTitle, W - 5, 7.2, 5.2);
+  doc.text(fitText(doc, schoolTitle, W - 5), x + W / 2, y + bannerH / 2, {
+    align: 'center',
+    baseline: 'middle',
+  });
+
+  // Foto rasio 3x4 lebih besar di tengah
+  const photoW = 24;
+  const photoH = 32;
+  const photoX = x + (W - photoW) / 2;
+  const photoY = y + bannerH + 4.8;
+  doc.setFillColor(240, 253, 244);
+  doc.rect(photoX, photoY, photoW, photoH, 'F');
+
+  let drawnPhoto = false;
+  if (card.photo?.dataUrl) {
+    try {
+      doc.addImage(card.photo.dataUrl, card.photo.format, photoX, photoY, photoW, photoH);
+      drawnPhoto = true;
+    } catch {
+      drawnPhoto = false;
+    }
+  }
+  if (!drawnPhoto) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(21, 128, 61);
+    doc.text(initialsOf(card.name), photoX + photoW / 2, photoY + photoH / 2, {
+      align: 'center',
+      baseline: 'middle',
+    });
+  }
+  doc.setDrawColor(134, 239, 172);
+  doc.setLineWidth(0.3);
+  doc.rect(photoX, photoY, photoW, photoH, 'S');
+
+  // Identitas terpusat di bawah foto
+  const infoMaxW = W - 6;
+  const trimmedName = card.name.trim();
+  const nameSize = trimmedName.length > 34 ? 6.0 : trimmedName.length > 24 ? 6.7 : 7.6;
+  const nameLH = nameSize * PT * 1.24;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(nameSize);
+  let nameLines = splitLines(doc, trimmedName, infoMaxW);
+  if (nameLines.length > 3) nameLines = nameLines.slice(0, 3);
+
+  let ty = photoY + photoH + 5.2;
+  doc.setTextColor(15, 23, 42);
+  for (const line of nameLines) {
+    doc.text(pdfSafe(line), x + W / 2, ty, { align: 'center', baseline: 'top' });
+    ty += nameLH;
+  }
+
+  const subText = card.isTeacher ? card.sub.trim() : '';
+  if (subText) {
+    doc.setFont('helvetica', 'bold');
+    const subSize = fitBannerFontSize(doc, pdfSafe(subText), infoMaxW, 5.4, 4.4);
+    doc.setTextColor(21, 128, 61);
+    doc.text(fitText(doc, pdfSafe(subText), infoMaxW), x + W / 2, ty + 1.1, {
+      align: 'center',
+      baseline: 'top',
+    });
+    ty += subSize * PT * 1.35 + 1.1;
+  }
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(4.8);
-  doc.setTextColor(157, 213, 250);
-  doc.text(pdfSafe(card.badge), x + W / 2, y + 8.3, { align: 'center', baseline: 'middle' });
+  doc.setFontSize(5.2);
+  doc.setTextColor(71, 85, 105);
+  doc.text(fitText(doc, pdfSafe(card.identifier), infoMaxW), x + W / 2, ty + 1.2, {
+    align: 'center',
+    baseline: 'top',
+  });
+
+  doc.setDrawColor(187, 247, 208);
+  doc.setLineWidth(0.25);
+  doc.rect(x, y, W, H, 'S');
+}
+
+function drawQrCardBack(doc: jsPDF, card: QrCardItem, logo: ExportLogo | null, x: number, y: number): void {
+  const W = 53.98;
+  const H = 85.6;
+  const bannerH = 11.5;
+
+  setColor(doc, 'setFillColor', COLOR.white);
+  doc.rect(x, y, W, H, 'F');
+  drawGreenBannerGradient(doc, x, y, W, bannerH);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.6);
+  doc.text(pdfSafe(card.badge), x + W / 2, y + bannerH / 2, {
+    align: 'center',
+    baseline: 'middle',
+  });
 
   // Frame QR di tengah kartu
   const qrSize = 31.5;
   const framePad = 1.5;
   const frameSize = qrSize + framePad * 2;
   const frameX = x + (W - frameSize) / 2;
-  const frameY = y + 16;
-  doc.setDrawColor(194, 223, 249);
+  const frameY = y + 16.5;
+  doc.setDrawColor(187, 247, 208);
   doc.setLineWidth(0.25);
   doc.rect(frameX, frameY, frameSize, frameSize, 'S');
 
-  drawQrVector(doc, card.token, frameX + framePad, frameY + framePad, qrSize);
+  drawQrVector(doc, card.token, frameX + framePad, frameY + framePad, qrSize, logo);
 
-  // Identitas terpusat di bawah QR
   const infoMaxW = W - 6;
-  const nameSize = 7.4;
+  const trimmedName = card.name.trim();
+  const nameSize = trimmedName.length > 34 ? 5.8 : trimmedName.length > 24 ? 6.5 : 7.3;
   const nameLH = nameSize * PT * 1.24;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(nameSize);
-  let nameLines = splitLines(doc, card.name, infoMaxW);
+  let nameLines = splitLines(doc, trimmedName, infoMaxW);
   if (nameLines.length > 2) nameLines = nameLines.slice(0, 2);
 
   let ty = frameY + frameSize + 5;
-  doc.setTextColor(0, 4, 28);
+  doc.setTextColor(15, 23, 42);
   for (const line of nameLines) {
     doc.text(pdfSafe(line), x + W / 2, ty, { align: 'center', baseline: 'top' });
     ty += nameLH;
   }
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(5.4);
-  doc.setTextColor(0, 27, 127);
-  doc.text(fitText(doc, pdfSafe(card.sub), infoMaxW), x + W / 2, ty + 1.2, { align: 'center', baseline: 'top' });
-
-  doc.setFont('courier', 'normal');
-  doc.setFontSize(4.9);
-  doc.setTextColor(51, 78, 140);
-  doc.text(fitText(doc, pdfSafe(card.identifier), infoMaxW), x + W / 2, ty + 4.8, {
+  doc.setFontSize(5.0);
+  doc.setTextColor(71, 85, 105);
+  doc.text(fitText(doc, pdfSafe(card.identifier), infoMaxW), x + W / 2, ty + 1.2, {
     align: 'center',
     baseline: 'top',
   });
 
-  // Footer
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(4.2);
-  doc.setTextColor(107, 132, 184);
+  doc.setTextColor(100, 116, 139);
   doc.text('Pindai kartu ini di perangkat PresensiQR', x + W / 2, y + H - 2.6, {
     align: 'center',
     baseline: 'bottom',
   });
 
-  // Garis tepi kartu luar
-  doc.setDrawColor(194, 223, 249);
+  doc.setDrawColor(187, 247, 208);
   doc.setLineWidth(0.25);
   doc.rect(x, y, W, H, 'S');
 }
 
-/** PDF kartu QR siswa/guru ukuran KTP ID-1 portrait (53,98 x 85,60 mm, 9 kartu per halaman A4). */
-export function drawQrCardsPdf(setting: SchoolSettingRow, _logo: ExportLogo | null, cards: QrCardItem[]): Uint8Array {
+/** PDF kartu QR 2 sisi (Depan & Belakang) ukuran KTP ID-1 portrait (53,98 x 85,60 mm, 3 pasang per halaman A4). */
+export function drawQrCardsPdf(setting: SchoolSettingRow, logo: ExportLogo | null, cards: QrCardItem[]): Uint8Array {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const pageW = 210;
-  const cols = 3;
-  const perPage = 9;
+  const perPage = 3;
   const cardW = 53.98;
   const cardH = 85.6;
-  const colGap = 8;
+  const sideGap = 6;
   const rowGap = 6;
-  const totalGridW = cols * cardW + (cols - 1) * colGap;
-  const left = (pageW - totalGridW) / 2;
-  const top = 10;
+  const pairW = cardW * 2 + sideGap;
+  const left = (pageW - pairW) / 2;
+  const top = 14;
 
   if (cards.length === 0) {
     doc.setFont('helvetica', 'normal');
@@ -743,12 +881,10 @@ export function drawQrCardsPdf(setting: SchoolSettingRow, _logo: ExportLogo | nu
   for (let p = 0; p < pages; p++) {
     if (p > 0) doc.addPage('a4', 'portrait');
     const slice = cards.slice(p * perPage, p * perPage + perPage);
-    slice.forEach((card, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = left + col * (cardW + colGap);
-      const y = top + row * (cardH + rowGap);
-      drawQrCard(doc, card, setting, x, y);
+    slice.forEach((card, rowIdx) => {
+      const y = top + rowIdx * (cardH + rowGap);
+      drawQrCardFront(doc, card, setting, left, y);
+      drawQrCardBack(doc, card, logo, left + cardW + sideGap, y);
     });
   }
   return new Uint8Array(doc.output('arraybuffer') as ArrayBuffer);

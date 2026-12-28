@@ -87,6 +87,7 @@ export function serializeStudent(s: StudentRow, includeQrToken = true) {
   const photoPath = (s.photo_path ?? '').trim();
   return {
     id: Number(s.id),
+    academicYearId: s.academic_year_id ? Number(s.academic_year_id) : undefined,
     nisn: s.nisn ?? '',
     nis: s.nis ?? '',
     name: s.name,

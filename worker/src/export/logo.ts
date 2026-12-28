@@ -169,6 +169,38 @@ export async function resolveLogoDataUri(
   };
 }
 
+export async function resolveEntityPhotoDataUri(
+  ctx: Ctx,
+  photoPath: string | null | undefined,
+): Promise<ExportLogo | null> {
+  const cleaned = (photoPath ?? '').trim();
+  if (!cleaned) return null;
+
+  let bytes: Uint8Array | null = null;
+  if (isExternalHttpUrl(cleaned)) {
+    try {
+      const res = await fetch(cleaned, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) return null;
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch {
+      return null;
+    }
+  } else {
+    const media = await downloadStoredMedia(ctx, cleaned);
+    if (!media) return null;
+    bytes = media.bytes;
+  }
+
+  const detected = sniffImageFormat(bytes);
+  if (!detected || (detected.ext !== 'png' && detected.ext !== 'jpg')) {
+    return null;
+  }
+  return {
+    dataUrl: `data:${detected.contentType};base64,${toBase64(bytes)}`,
+    format: detected.ext === 'png' ? 'PNG' : 'JPEG',
+  };
+}
+
 export function teacherCredentialPath(teacherId: number): string {
   return `${CREDENTIALS_PREFIX}/teacher-${teacherId}.json`;
 }

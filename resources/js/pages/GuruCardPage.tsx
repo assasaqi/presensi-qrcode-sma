@@ -8,6 +8,19 @@ interface GuruCardPageProps extends SharedPageProps {
   teacher: Teacher;
 }
 
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'QR';
+  return parts.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
+}
+
+function compactLevel(text: string, threshold1: number, threshold2: number): string {
+  const len = text.trim().length;
+  if (len > threshold2) return ' is-compact-xl';
+  if (len > threshold1) return ' is-compact';
+  return '';
+}
+
 export default function GuruCardPage() {
   const { props } = usePage<GuruCardPageProps>();
   const { teacher, schoolSetting } = props;
@@ -24,11 +37,16 @@ export default function GuruCardPage() {
       name: teacher.name,
       subtitle: teacher.position,
       metaLabel: pegLabel,
+      photoUrl: teacher.photoUrl,
+      logoUrl: schoolSetting?.logoUrl,
       qrToken: teacher.qrToken,
       filename: `kartu-qr-${teacher.id}`,
       format: 'jpeg',
     });
   };
+
+  const nameCompact = compactLevel(teacher.name, 22, 32);
+  const subCompact = compactLevel(teacher.position, 24, 34);
 
   return (
     <>
@@ -55,22 +73,49 @@ export default function GuruCardPage() {
 
         <section className="panel-table" aria-label="Kartu QR Saya">
           <div className="panel-table-card-body guru-card-preview">
-            <div className="qr-id-card">
-              <div className="qr-id-card-banner">
-                <span>{schoolSetting?.name ?? 'PresensiQR'}</span>
-                <span>KARTU GURU</span>
-              </div>
-              <div className="qr-id-card-body">
-                <div className="qr-id-card-qr">
-                  <QrCodeImage value={teacher.qrToken} size={128} label={`QR ${teacher.name}`} />
+            <div className="qr-card-pair">
+              <article className="qr-id-card qr-id-card-front" aria-label="Sisi depan kartu QR">
+                <div className="qr-id-card-banner">
+                  <span>{schoolSetting?.name ?? 'PresensiQR'}</span>
                 </div>
-                <div className="qr-id-card-meta">
-                  <div className="qr-id-card-name">{teacher.name}</div>
-                  <div className="qr-id-card-sub">{teacher.position}</div>
-                  <div className="qr-id-card-id mono">{pegLabel}</div>
+                <div className="qr-id-card-body qr-id-card-front-body">
+                  <div className="qr-id-card-photo">
+                    {teacher.photoUrl ? (
+                      <img src={teacher.photoUrl} alt={`Foto ${teacher.name}`} />
+                    ) : (
+                      <span className="qr-id-card-photo-fallback" aria-hidden="true">
+                        {initialsOf(teacher.name)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="qr-id-card-meta">
+                    <div className={`qr-id-card-name${nameCompact}`}>{teacher.name}</div>
+                    <div className={`qr-id-card-sub${subCompact}`}>{teacher.position}</div>
+                    <div className="qr-id-card-id mono">{pegLabel}</div>
+                  </div>
                 </div>
-              </div>
-              <div className="qr-id-card-foot">Pindai kartu ini di perangkat PresensiQR</div>
+              </article>
+
+              <article className="qr-id-card qr-id-card-back" aria-label="Sisi belakang kartu QR">
+                <div className="qr-id-card-banner">
+                  <span>KARTU GURU</span>
+                </div>
+                <div className="qr-id-card-body">
+                  <div className="qr-id-card-qr">
+                    <QrCodeImage
+                      value={teacher.qrToken}
+                      size={128}
+                      label={`QR ${teacher.name}`}
+                      logoUrl={schoolSetting?.logoUrl}
+                    />
+                  </div>
+                  <div className="qr-id-card-meta">
+                    <div className={`qr-id-card-name${nameCompact}`}>{teacher.name}</div>
+                    <div className="qr-id-card-id mono">{pegLabel}</div>
+                  </div>
+                </div>
+                <div className="qr-id-card-foot">Pindai kartu ini di perangkat PresensiQR</div>
+              </article>
             </div>
           </div>
         </section>

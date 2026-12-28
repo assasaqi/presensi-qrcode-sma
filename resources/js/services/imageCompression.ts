@@ -101,11 +101,9 @@ export async function compressImageFile(file: File, opts: CompressImageOptions):
       return file;
     }
 
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, target.width, target.height);
     ctx.drawImage(img, 0, 0, target.width, target.height);
-    const webpBlob = await canvasToBlob(canvas, 'image/webp', quality);
-    if (webpBlob && webpBlob.type === 'image/webp') {
-      return new File([webpBlob], replaceExtension(file.name, 'webp'), { type: 'image/webp' });
-    }
     const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', quality);
     if (jpegBlob) {
       return new File([jpegBlob], replaceExtension(file.name, 'jpg'), { type: 'image/jpeg' });
@@ -117,7 +115,7 @@ export async function compressImageFile(file: File, opts: CompressImageOptions):
 }
 
 export function compressEntityPhoto(file: File): Promise<File> {
-  return compressImageFile(file, { maxDimension: 800, mode: 'photo', quality: 0.84 });
+  return compressImageFile(file, { maxDimension: 800, mode: 'photo', quality: 0.86 });
 }
 
 export function compressSchoolLogo(file: File): Promise<File> {

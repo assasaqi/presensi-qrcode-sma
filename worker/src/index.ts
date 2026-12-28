@@ -20,6 +20,7 @@ import {
   verifyLocationAction,
 } from './actions/attendance';
 import { loginAction, logoutAction, verifyKioskExitAction } from './actions/auth';
+import { carryOverPreviewAction, carryOverStoreAction } from './actions/carryOver';
 import { importExcelAction } from './actions/import';
 import {
   activateAcademicYearAction,
@@ -426,6 +427,8 @@ app.get('/api/teachers/:id/password', async (c) => {
   await guard(ctx, ['admin']);
   return getTeacherPasswordAction(ctx, idParam(c, 'id', 'Guru tidak ditemukan.'));
 });
+app.get('/api/carry-over/preview', (c) => carryOverPreviewAction(c.get('ctx')));
+app.post('/api/carry-over', (c) => carryOverStoreAction(c.get('ctx')));
 app.all('/api/*', (c) => {
   const method = c.req.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
@@ -718,6 +721,8 @@ app.post('/academic-years/:id/activate', async (c) => {
   await guard(ctx, ['admin']);
   return activateAcademicYearAction(ctx, idParam(c, 'id', 'Tahun ajaran tidak ditemukan.'));
 });
+
+app.post('/carry-over', (c) => carryOverStoreAction(c.get('ctx')));
 
 app.post('/attendance-rules', async (c) => {
   const ctx = c.get('ctx');

@@ -48,7 +48,14 @@ interface WakeLockSentinelLike {
 
 export default function KioskPage() {
   const { props } = usePage<KioskProps>();
-  const { auth, schoolSetting, teachers, classes, students, todayAttendances: initialAttendances } = props;
+  const {
+    auth,
+    schoolSetting,
+    teachers: initialTeachers,
+    classes: initialClasses,
+    students: initialStudents,
+    todayAttendances: initialAttendances,
+  } = props;
   const isPiketGeofenced =
     (auth.user?.role === 'piket' ||
       (auth.user?.role !== 'admin' && Boolean(auth.user?.isStudentPicketToday))) &&
@@ -61,6 +68,9 @@ export default function KioskPage() {
     radiusMeters: schoolSetting?.locationRadiusMeters,
   });
 
+  const [teachers, setTeachers] = useState<Teacher[]>(initialTeachers);
+  const [classes, setClasses] = useState<Classroom[]>(initialClasses);
+  const [students, setStudents] = useState<Student[]>(initialStudents);
   const [todayAttendances, setTodayAttendances] = useState<AttendanceRecord[]>(initialAttendances);
   const [scanResult, setScanResult] = useState<ScanEvaluation | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -90,6 +100,18 @@ export default function KioskPage() {
   const feedbackTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const wedgeBufferRef = useRef<{ text: string; lastKeyAt: number }>({ text: '', lastKeyAt: 0 });
+
+  useEffect(() => {
+    setTeachers(initialTeachers);
+  }, [initialTeachers]);
+
+  useEffect(() => {
+    setClasses(initialClasses);
+  }, [initialClasses]);
+
+  useEffect(() => {
+    setStudents(initialStudents);
+  }, [initialStudents]);
 
   useEffect(() => {
     setTodayAttendances(initialAttendances);
@@ -194,8 +216,16 @@ export default function KioskPage() {
 
   const refreshToday = useCallback(async () => {
     try {
-      const data = await getJson<{ attendances: AttendanceRecord[] }>('/api/attendance/today');
+      const data = await getJson<{
+        attendances: AttendanceRecord[];
+        classes?: Classroom[];
+        students?: Student[];
+        teachers?: Teacher[];
+      }>('/api/attendance/today');
       setTodayAttendances(data.attendances);
+      if (Array.isArray(data.classes)) setClasses(data.classes);
+      if (Array.isArray(data.students)) setStudents(data.students);
+      if (Array.isArray(data.teachers)) setTeachers(data.teachers);
     } catch {
       // silent polling fallback
     }

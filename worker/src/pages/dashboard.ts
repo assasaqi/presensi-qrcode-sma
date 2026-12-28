@@ -31,12 +31,11 @@ export async function renderDashboard(ctx: Ctx): Promise<Record<string, unknown>
     if (isWali) q = q.in('id', homeroomClassIds.length ? homeroomClassIds : [-1]);
     return q as never;
   });
-  const visibleClassIds = classes.map((c) => Number(c.id));
 
   const students = await selectAll<StudentRow>(() => {
     let q = ctx.db.from('students').select('*').eq('is_active', true).order('name').order('id');
+    if (activeYear) q = q.eq('academic_year_id', activeYear.id);
     if (isWali) q = q.in('class_id', homeroomClassIds.length ? homeroomClassIds : [-1]);
-    else if (visibleClassIds.length > 0) q = q.in('class_id', visibleClassIds);
     return q as never;
   });
 

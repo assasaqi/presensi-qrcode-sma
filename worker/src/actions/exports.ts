@@ -1,4 +1,4 @@
-import { getSetting, HttpError, requireUser, withCookies, type Ctx } from '../context';
+import { activeAcademicYearId, getSetting, HttpError, requireUser, withCookies, type Ctx } from '../context';
 import { chunk, selectAll } from '../db';
 import {
   buildDailyExportDataset,
@@ -14,6 +14,7 @@ import {
   downloadStoredMedia,
   isExternalHttpUrl,
   removeStoredMedia,
+  resolveEntityPhotoDataUri,
   resolveLogoDataUri,
 } from '../export/logo';
 import {
@@ -264,8 +265,10 @@ export async function monthlyExportAction(ctx: Ctx): Promise<Response> {
         schoolClass = (data as ClassWithTeacher | null) ?? null;
       }
 
+      const activeYearId = await activeAcademicYearId(ctx.db);
       const studentRows = await selectAll<StudentRow>(() => {
         let q = ctx.db.from('students').select('*').eq('is_active', true).order('name').order('id');
+        if (activeYearId) q = q.eq('academic_year_id', activeYearId);
         if (classId) q = q.eq('class_id', classId);
         else if (user.role === 'wali_kelas') {
           q = user.homeroomClassIds.length ? q.in('class_id', user.homeroomClassIds) : q.eq('class_id', -1);
@@ -459,17 +462,22 @@ export async function cardsPdfAction(ctx: Ctx): Promise<Response> {
     const teachers = await selectAll<TeacherRow>(() =>
       ctx.db.from('teachers').select('*').eq('is_active', true).order('name').order('id') as never,
     );
-    for (const t of teachers) {
+    const photos = await Promise.all(teachers.map((t) => resolveEntityPhotoDataUri(ctx, t.photo_path)));
+    teachers.forEach((t, idx) => {
       cards.push({
         name: t.name,
         identifier: t.nip ? `PegID ${t.nip}` : 'Guru',
         sub: t.position || 'Guru',
         token: t.qr_token,
         badge: 'KARTU GURU',
+        photo: photos[idx] ?? null,
+        isTeacher: true,
       });
-    }
+    });
   } else {
-    let query = ctx.db.from('students').select('*, classes!class_id(name)').eq('is_active', true).order('name').order('id');
+    const activeYearId = await activeAcademicYearId(ctx.db);
+    let query = ctx.db.from('students').select('*').eq('is_active', true).order('name').order('id');
+    if (activeYearId) query = query.eq('academic_year_id', activeYearId);
     if (user.role === 'wali_kelas') {
       const allowed = user.homeroomClassIds;
       const ids = classId ? [classId] : allowed.length === 0 ? [-1] : allowed;
@@ -477,16 +485,19 @@ export async function cardsPdfAction(ctx: Ctx): Promise<Response> {
     } else if (classId) {
       query = query.eq('class_id', classId);
     }
-    const students = await selectAll<StudentRow & { classes?: { name: string } | { name: string }[] | null }>(() => query as never);
-    for (const s of students) {
+    const students = await selectAll<StudentRow>(() => query as never);
+    const photos = await Promise.all(students.map((s) => resolveEntityPhotoDataUri(ctx, s.photo_path)));
+    students.forEach((s, idx) => {
       cards.push({
         name: s.name,
         identifier: s.nisn ? `NISN ${s.nisn}` : 'Siswa Aktif',
-        sub: `Kelas ${embeddedClassName(s) ?? '-'}`,
+        sub: '',
         token: s.qr_token,
         badge: 'KARTU PELAJAR',
+        photo: photos[idx] ?? null,
+        isTeacher: false,
       });
-    }
+    });
   }
 
   const logo = await resolveLogoDataUri(ctx, setting);
