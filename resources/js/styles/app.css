@@ -4989,6 +4989,31 @@
     gap: 0.65rem;
   }
 
+  @media (max-width: 56em) {
+    .qr-card-pair {
+      flex-wrap: nowrap;
+      justify-content: center;
+    }
+  }
+
+  @media (max-width: 34em) {
+    .qr-card-pair {
+      zoom: 0.78;
+    }
+  }
+
+  @media (max-width: 27em) {
+    .qr-card-pair {
+      zoom: 0.66;
+    }
+  }
+
+  @media (max-width: 21.5em) {
+    .qr-card-pair {
+      zoom: 0.56;
+    }
+  }
+
   .qr-id-card {
     flex: 0 0 53.98mm;
     inline-size: 53.98mm;

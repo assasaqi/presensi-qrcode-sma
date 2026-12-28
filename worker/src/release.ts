@@ -2,15 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.8.0',
+  version: '2.9.0',
   releasedAt: '28 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Pengaturan Mata Pelajaran (/settings/subjects) terintegrasi Kurikulum Merdeka & Kurikulum 2013 (SMA) beserta JJM resmi',
-    'Penyusunan jadwal mengajar otomatis bebas bentrok sesuai JJM & jam operasional + fitur Kosongkan Jadwal',
-    'Standarisasi cetak/PDF seragam & ekspor Kartu QR JPG 300 DPI + cetak KTP presisi 53,98 × 85,60 mm',
-    'Perapian pilihan Jam Ke, Hari Aktif 7 kolom, pembungkus teks tabel, serta tombol aksi dialog responsif',
+    'Tampilan Kartu QR 2 sisi tetap berdampingan 1 baris di mobile dengan penskalaan otomatis tanpa mengubah ukuran cetak PDF',
+    'Fitur Hapus Akun Pengguna oleh Super Admin pada Pengaturan Akun (memutus sesi & menjaga riwayat presensi/audit log)',
+    'Penyesuaian daftar mata pelajaran jenjang SMA (Kurikulum Merdeka & Kurikulum 2013 SMA)',
   ],
 } as const;
 

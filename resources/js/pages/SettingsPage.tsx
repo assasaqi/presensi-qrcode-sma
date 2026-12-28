@@ -1291,6 +1291,21 @@ export default function SettingsPage() {
                                           onConfirm: () => void mutate('POST', `/users/${u.id}/toggle-active`, {}),
                                         }),
                                     },
+                                    {
+                                      key: 'delete',
+                                      label: 'Hapus',
+                                      iconOnly: true,
+                                      tone: 'danger' as const,
+                                      icon: <Trash size={14} aria-hidden="true" />,
+                                      onClick: () =>
+                                        setConfirmState({
+                                          title: 'Hapus Akun Pengguna',
+                                          message: `Hapus akun ${u.name} (${u.username})? Sesi aktifnya akan diputus, namun riwayat presensi dan audit log tetap tersimpan.`,
+                                          confirmLabel: 'Hapus Akun',
+                                          danger: true,
+                                          onConfirm: () => void mutate('DELETE', `/users/${u.id}`),
+                                        }),
+                                    },
                                   ]
                                 : []),
                             ]}
