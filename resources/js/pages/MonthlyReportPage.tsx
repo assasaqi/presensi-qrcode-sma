@@ -2,7 +2,6 @@ import { Printer } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import { formatDisplayDate, formatDisplayMonth, getIsoWeekday } from '../services/date';
 import {
@@ -455,52 +454,53 @@ export default function MonthlyReportPage() {
             <h1 className="page-title">Rekap Bulanan</h1>
             <p className="page-subtitle">Rekapitulasi dan matriks kehadiran bulanan per periode</p>
           </div>
-          <TopbarPageActions ariaLabel="Aksi rekap bulanan">
-            <button
-              type="button"
-              className="btn btn-tonal btn-sm"
-              disabled={!canPreview}
-              onClick={openMatrixPrint}
-              aria-label={
-                isTeacher
-                  ? `Cetak matriks ${filteredEntities.length} guru`
-                  : `Cetak matriks ${filteredEntities.length} siswa`
-              }
-              title={
-                canPreview
-                  ? isTeacher
-                    ? `Cetak matriks bulanan ${filteredEntities.length} guru (A4 landscape)`
-                    : `Cetak matriks bulanan ${filteredEntities.length} siswa (A4 landscape)`
-                  : isTeacher
-                    ? 'Belum ada data guru'
-                    : 'Belum ada data siswa'
-              }
-            >
-              <md-ripple />
-              <Printer size={16} className="icon-indigo" aria-hidden="true" />
-              <span>Cetak Matriks</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!canPreview}
-              onClick={openDailyOrSummaryPrint}
-              aria-label={isTeacher ? 'Cetak riwayat harian guru' : 'Cetak rekap bulanan siswa'}
-              title={
-                canPreview
-                  ? isTeacher
-                    ? `Cetak riwayat harian ${filteredEntities.length} guru`
-                    : `Cetak rekap bulanan ${filteredEntities.length} siswa`
-                  : isTeacher
-                    ? 'Belum ada data guru'
-                    : 'Belum ada data siswa'
-              }
-            >
-              <md-ripple />
-              <Printer size={16} className="icon-teal" aria-hidden="true" />
-              <span>Cetak</span>
-            </button>
-          </TopbarPageActions>
+        </div>
+
+        <div className="page-header-actions panel-table-actions no-print" role="region" aria-label="Aksi rekap bulanan">
+          <button
+            type="button"
+            className="btn btn-tonal btn-sm"
+            disabled={!canPreview}
+            onClick={openMatrixPrint}
+            aria-label={
+              isTeacher
+                ? `Cetak matriks ${filteredEntities.length} guru`
+                : `Cetak matriks ${filteredEntities.length} siswa`
+            }
+            title={
+              canPreview
+                ? isTeacher
+                  ? `Cetak matriks bulanan ${filteredEntities.length} guru (A4 landscape)`
+                  : `Cetak matriks bulanan ${filteredEntities.length} siswa (A4 landscape)`
+                : isTeacher
+                  ? 'Belum ada data guru'
+                  : 'Belum ada data siswa'
+            }
+          >
+            <md-ripple />
+            <Printer size={16} className="icon-indigo" aria-hidden="true" />
+            <span>Cetak Matriks</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!canPreview}
+            onClick={openDailyOrSummaryPrint}
+            aria-label={isTeacher ? 'Cetak riwayat harian guru' : 'Cetak rekap bulanan siswa'}
+            title={
+              canPreview
+                ? isTeacher
+                  ? `Cetak riwayat harian ${filteredEntities.length} guru`
+                  : `Cetak rekap bulanan ${filteredEntities.length} siswa`
+                : isTeacher
+                  ? 'Belum ada data guru'
+                  : 'Belum ada data siswa'
+            }
+          >
+            <md-ripple />
+            <Printer size={16} className="icon-teal" aria-hidden="true" />
+            <span>Cetak</span>
+          </button>
         </div>
 
         <section className="panel-table">

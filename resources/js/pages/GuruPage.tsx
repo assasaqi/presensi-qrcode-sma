@@ -9,7 +9,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { StatusTag } from '../components/StatusTag';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import {
   formatDisplayDate,
@@ -217,20 +216,25 @@ export default function GuruPage() {
               {teacher.nip ? ` · PegID ${teacher.nip}` : ''}
             </p>
           </div>
-          <TopbarPageActions ariaLabel={tab === 'schedule' ? 'Aksi jadwal mengajar' : 'Aksi presensi saya'}>
-            {tab === 'daily' ? (
-              actionsNode
-            ) : (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => window.print()}
-              >
-                <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                <span>Cetak</span>
-              </button>
-            )}
-          </TopbarPageActions>
+        </div>
+
+        <div
+          className="page-header-actions panel-table-actions no-print"
+          role="region"
+          aria-label={tab === 'schedule' ? 'Aksi jadwal mengajar' : 'Aksi presensi saya'}
+        >
+          {tab === 'daily' ? (
+            actionsNode
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer size={16} className="icon-indigo" aria-hidden="true" />
+              <span>Cetak</span>
+            </button>
+          )}
         </div>
 
         {tab !== 'schedule' && (

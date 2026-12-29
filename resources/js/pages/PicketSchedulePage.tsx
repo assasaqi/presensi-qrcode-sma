@@ -5,7 +5,6 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { TimePickerInput } from '../components/TimePickerInput';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { DAY_LABELS, getOperationalDays, resolvePicketDayHours } from '../services/operationalSlots';
@@ -245,39 +244,39 @@ export default function PicketSchedulePage() {
             <h1 className="page-title">Jadwal Piket</h1>
             <p className="page-subtitle">Atur pembagian guru piket pada setiap hari operasional</p>
           </div>
-          <TopbarPageActions ariaLabel="Aksi jadwal piket">
-            <button type="button" className="btn btn-tonal btn-sm" onClick={() => window.print()}>
-              <Printer size={16} className="icon-indigo" aria-hidden="true" />
-              <span>Cetak</span>
-            </button>
-            {canManage && (
-              <button type="button" className="btn btn-sm" onClick={() => setCarryOverOpen(true)}>
-                <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
-                <span>Tarik Data</span>
-              </button>
-            )}
-          </TopbarPageActions>
         </div>
 
-        <div className="schedule-toolbar no-print">
-          <search className="field schedule-search">
-            <label htmlFor="picket-search" className="visually-hidden">
-              Cari guru piket
-            </label>
-            <input
-              id="picket-search"
-              type="search"
-              className="control-input"
-              placeholder="Cari nama guru piket..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </search>
+        <div className="page-header-actions schedule-page-actions no-print" role="region" aria-label="Aksi jadwal piket">
+          <button type="button" className="btn btn-tonal btn-sm" onClick={() => window.print()}>
+            <Printer size={16} className="icon-indigo" aria-hidden="true" />
+            <span>Cetak</span>
+          </button>
+          {canManage && (
+            <button type="button" className="btn btn-sm" onClick={() => setCarryOverOpen(true)}>
+              <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+              <span>Tarik Data</span>
+            </button>
+          )}
         </div>
 
         <section className="panel-table picket-panel" aria-label="Jadwal piket guru mingguan">
-          <div className="panel-table-head">
+          <div className="panel-table-head no-print">
             <h2 className="panel-table-title">Jadwal Piket Mingguan</h2>
+            <div className="panel-table-filters picket-head-filters" role="region" aria-label="Cari guru piket">
+              <search className="field filter-search">
+                <label htmlFor="picket-search" className="visually-hidden">
+                  Cari guru piket
+                </label>
+                <input
+                  id="picket-search"
+                  type="search"
+                  className="control-input"
+                  placeholder="Cari nama guru piket..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </search>
+            </div>
           </div>
 
           <div

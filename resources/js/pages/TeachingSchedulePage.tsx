@@ -10,7 +10,6 @@ import { FormEvent, useMemo, useState } from 'react';
 import { CarryOverModal } from '../components/CarryOverModal';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, Link, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import {
@@ -445,88 +444,91 @@ export default function TeachingSchedulePage() {
             <h1 className="page-title">Jadwal Mengajar</h1>
             <p className="page-subtitle">Atur jadwal mengajar guru per kelas sesuai jam operasional</p>
           </div>
-          <TopbarPageActions ariaLabel="Aksi jadwal mengajar">
-            <Link href="/teaching-schedules/recap" className="btn btn-tonal btn-sm">
-              <ChartBar size={16} className="icon-pink" aria-hidden="true" />
-              <span>Rekap Jam</span>
-            </Link>
-            <button type="button" className="btn btn-sm" onClick={() => setCarryOverOpen(true)}>
-              <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
-              <span>Tarik Data</span>
-            </button>
+        </div>
+
+        <div className="page-header-actions schedule-page-actions no-print" role="region" aria-label="Aksi jadwal mengajar">
+          <Link href="/teaching-schedules/recap" className="btn btn-tonal btn-sm">
+            <ChartBar size={16} className="icon-pink" aria-hidden="true" />
+            <span>Rekap Jam</span>
+          </Link>
+          <button type="button" className="btn btn-sm" onClick={() => setCarryOverOpen(true)}>
+            <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+            <span>Tarik Data</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              autoForm.clearErrors();
+              autoForm.setData({
+                curriculum: curriculumOptions[0] ?? 'Kurikulum Merdeka',
+                mode: 'replace',
+              });
+              setAutoModalOpen(true);
+            }}
+          >
+            <Sparkle size={16} className="icon-violet" aria-hidden="true" />
+            <span>Buat Otomatis</span>
+          </button>
+          {schedules.length > 0 && (
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => {
-                autoForm.clearErrors();
-                autoForm.setData({
-                  curriculum: curriculumOptions[0] ?? 'Kurikulum Merdeka',
-                  mode: 'replace',
-                });
-                setAutoModalOpen(true);
+                clearForm.clearErrors();
+                clearForm.setData({ scope: 'all', kelas: activeClass });
+                setClearModalOpen(true);
               }}
             >
-              <Sparkle size={16} className="icon-violet" aria-hidden="true" />
-              <span>Buat Otomatis</span>
+              <Trash size={16} className="icon-red" aria-hidden="true" />
+              <span>Kosongkan Jadwal</span>
             </button>
-            {schedules.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  clearForm.clearErrors();
-                  clearForm.setData({ scope: 'all', kelas: activeClass });
-                  setClearModalOpen(true);
-                }}
-              >
-                <Trash size={16} className="icon-red" aria-hidden="true" />
-                <span>Kosongkan Jadwal</span>
-              </button>
-            )}
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => openCreate()}>
-              <Plus size={16} aria-hidden="true" />
-              <span>Tambah Jadwal</span>
-            </button>
-          </TopbarPageActions>
-        </div>
-
-        <div className="schedule-toolbar no-print">
-          <search className="field schedule-search">
-            <label htmlFor="schedule-search" className="visually-hidden">
-              Cari jadwal
-            </label>
-            <input
-              id="schedule-search"
-              type="search"
-              className="control-input"
-              placeholder="Cari guru, mapel, atau kelas SMA..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </search>
-
-          {classOptions.length > 0 && (
-            <div className="field schedule-class-filter">
-              <label htmlFor="schedule-class" className="visually-hidden">
-                Kelas
-              </label>
-              <select
-                id="schedule-class"
-                className="control-input"
-                value={activeClass}
-                onChange={(e) => setClassFilter(e.target.value)}
-              >
-                {classOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
           )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => openCreate()} aria-label="Tambah Jadwal" title="Tambah Jadwal">
+            <Plus size={16} aria-hidden="true" />
+            <span>Tambah</span>
+          </button>
         </div>
 
         <section className="panel-table schedule-panel">
+          <div className="panel-table-head no-print">
+            <div className="panel-table-filters" role="region" aria-label="Filter Jadwal Mengajar">
+              {classOptions.length > 0 && (
+                <div className="field filter-select-class schedule-class-filter">
+                  <label htmlFor="schedule-class" className="visually-hidden">
+                    Kelas
+                  </label>
+                  <select
+                    id="schedule-class"
+                    className="control-input"
+                    value={activeClass}
+                    onChange={(e) => setClassFilter(e.target.value)}
+                  >
+                    {classOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <search className="field filter-search">
+                <label htmlFor="schedule-search" className="visually-hidden">
+                  Cari jadwal
+                </label>
+                <input
+                  id="schedule-search"
+                  type="search"
+                  className="control-input"
+                  placeholder="Cari guru, mapel, atau kelas SMA..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </search>
+            </div>
+          </div>
+
             <div
               className="table-wrapper schedule-grid-wrapper"
               tabIndex={0}

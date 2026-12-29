@@ -1,7 +1,6 @@
 import { ArrowLeft, Printer } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, Link, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { SharedPageProps, TeachingScheduleRecapItem } from '../types/attendance';
@@ -75,24 +74,25 @@ export default function TeachingScheduleRecapPage() {
             <h1 className="page-title">Rekap Jadwal Mengajar</h1>
             <p className="page-subtitle">Ringkasan beban jam mengajar dan distribusi kelas setiap guru</p>
           </div>
-          <TopbarPageActions ariaLabel="Aksi rekap jadwal mengajar">
-            {canManageSchedules && (
-              <Link href="/teaching-schedules" className="btn btn-sm">
-                <ArrowLeft size={16} aria-hidden="true" />
-                <span>Jadwal Mengajar</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => window.print()}
-              aria-label="Cetak Rekap Jadwal Mengajar"
-              title="Cetak"
-            >
-              <Printer size={16} className="icon-indigo" aria-hidden="true" />
-              <span>Cetak</span>
-            </button>
-          </TopbarPageActions>
+        </div>
+
+        <div className="page-header-actions schedule-page-actions no-print" role="region" aria-label="Aksi rekap jadwal mengajar">
+          {canManageSchedules && (
+            <Link href="/teaching-schedules" className="btn btn-sm">
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>Jadwal Mengajar</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => window.print()}
+            aria-label="Cetak Rekap Jadwal Mengajar"
+            title="Cetak"
+          >
+            <Printer size={16} className="icon-indigo" aria-hidden="true" />
+            <span>Cetak</span>
+          </button>
         </div>
 
         <section className="panel-table">

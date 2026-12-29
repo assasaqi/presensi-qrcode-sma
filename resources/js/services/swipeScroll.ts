@@ -1,5 +1,5 @@
 const ACTION_STRIP_SELECTOR =
-  '.panel-table-actions, .schedule-toolbar-actions, .calendar-page-toolbar-actions, .kiosk-topbar-actions, .topbar-scroll-strip, .qr-card-grid';
+  '.page-header-actions, .schedule-page-actions, .settings-page-tablist, .panel-table-actions, .schedule-toolbar-actions, .calendar-page-toolbar-actions, .kiosk-topbar-actions, .topbar-scroll-strip, .qr-card-grid';
 
 let initialized = false;
 
@@ -23,20 +23,64 @@ export function initHorizontalActionSwipe(): void {
   let suppressClickUntil = 0;
 
   const syncScrollableState = (strip: HTMLElement) => {
-    const canScroll = strip.scrollWidth - strip.clientWidth > 2;
+    const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const canScroll = maxScroll > 2;
+    const moreStart = canScroll && strip.scrollLeft > 2;
+    const moreEnd = canScroll && strip.scrollLeft < maxScroll - 2;
+
     if (canScroll) {
       strip.dataset.scrollable = 'true';
     } else {
       delete strip.dataset.scrollable;
     }
+
+    if (moreStart) {
+      strip.dataset.moreStart = 'true';
+    } else {
+      delete strip.dataset.moreStart;
+    }
+
+    if (moreEnd) {
+      strip.dataset.moreEnd = 'true';
+    } else {
+      delete strip.dataset.moreEnd;
+    }
   };
 
+  let resizeObserver: ResizeObserver | null = null;
+  const observedStrips = new WeakSet<HTMLElement>();
+
   const syncAllStrips = () => {
-    document.querySelectorAll<HTMLElement>(ACTION_STRIP_SELECTOR).forEach(syncScrollableState);
+    document.querySelectorAll<HTMLElement>(ACTION_STRIP_SELECTOR).forEach((strip) => {
+      syncScrollableState(strip);
+      if (resizeObserver && !observedStrips.has(strip)) {
+        observedStrips.add(strip);
+        resizeObserver.observe(strip);
+      }
+    });
   };
+
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target instanceof HTMLElement) {
+          syncScrollableState(entry.target);
+        }
+      }
+    });
+  }
 
   syncAllStrips();
   window.addEventListener('resize', syncAllStrips, { passive: true });
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (event.target instanceof HTMLElement && event.target.matches(ACTION_STRIP_SELECTOR)) {
+        syncScrollableState(event.target);
+      }
+    },
+    { capture: true, passive: true },
+  );
 
   if (typeof MutationObserver !== 'undefined') {
     let rafPending = 0;

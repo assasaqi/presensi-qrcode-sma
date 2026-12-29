@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.10.0',
+  version: '2.10.1',
   releasedAt: '29 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Penambahan subjudul deskripsi halaman serta penempatan tombol aksi & tab Pengaturan ke navbar tengah pada desktop (dengan tombol gulir ‹ / ›, fade tepi, dan fallback responsif di mobile)',
-    'Kolom Foto (EntityAvatar) pada Dashboard & Pemindai QR, bar progres horizontal % Kehadiran di Rekap Bulanan, serta perapian frame Pemindai QR dan kontrol Kalender',
-    'Penyeragaman ukuran tombol ringkas (btn-sm), penghapusan tanda redundan pada Audit Log, dan pembersihan badge tabel',
+    'Penataan ulang tombol aksi di bawah judul halaman rata kiri di desktop & terpusat di mobile/tablet, filter non-pencarian di kiri & pencarian di kanan, serta perbaikan gulir horizontal & mask iOS WebKit',
+    'Perapian halaman Pengaturan (tablet & mobile), tab Profil Sekolah, Operasional, Mata Pelajaran, Keamanan & Lokasi 2 kolom, serta baris toolbar Kalender',
+    'Penyeragaman label tombol Tambah/Simpan serta garis pembatas melengkung di bawah judul halaman, logo sidebar, dan header menu mobile',
   ],
 } as const;
 

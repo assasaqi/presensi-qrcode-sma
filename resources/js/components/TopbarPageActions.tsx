@@ -78,19 +78,54 @@ export function TopbarPageActions({
     );
   }, []);
 
+  const centerActiveItem = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    if (el.scrollWidth - el.clientWidth <= 2) {
+      updateScrollEdges();
+      return;
+    }
+    const activeItem = el.querySelector<HTMLElement>(
+      '[aria-selected="true"], [aria-current="page"], .is-active',
+    );
+    if (!activeItem) {
+      updateScrollEdges();
+      return;
+    }
+    const elRect = el.getBoundingClientRect();
+    const itemRect = activeItem.getBoundingClientRect();
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const targetLeft = Math.max(
+      0,
+      Math.min(
+        maxScroll,
+        el.scrollLeft + (itemRect.left - elRect.left) - (elRect.width - itemRect.width) / 2,
+      ),
+    );
+    if (Math.abs(el.scrollLeft - targetLeft) > 1) {
+      el.scrollLeft = targetLeft;
+      el.dispatchEvent(new Event('scroll'));
+    }
+    updateScrollEdges();
+  }, [updateScrollEdges]);
+
   useEffect(() => {
     const el = stripRef.current;
     if (!el) return;
 
-    updateScrollEdges();
-    const rafId = window.requestAnimationFrame(updateScrollEdges);
+    const handleResize = () => {
+      centerActiveItem();
+    };
+
+    handleResize();
+    const rafId = window.requestAnimationFrame(handleResize);
 
     el.addEventListener('scroll', updateScrollEdges, { passive: true });
-    window.addEventListener('resize', updateScrollEdges, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(updateScrollEdges);
+      resizeObserver = new ResizeObserver(handleResize);
       resizeObserver.observe(el);
     }
 
@@ -108,29 +143,11 @@ export function TopbarPageActions({
     return () => {
       window.cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', updateScrollEdges);
-      window.removeEventListener('resize', updateScrollEdges);
+      window.removeEventListener('resize', handleResize);
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
     };
-  }, [children, isCompact, topbarCenterSlot, updateScrollEdges]);
-
-  useEffect(() => {
-    const el = stripRef.current;
-    if (!el) return;
-    const rafId = window.requestAnimationFrame(() => {
-      if (el.scrollWidth - el.clientWidth <= 2) return;
-      const activeItem = el.querySelector<HTMLElement>(
-        '[aria-selected="true"], [aria-current="page"], .is-active',
-      );
-      if (!activeItem) return;
-      const containerRect = el.getBoundingClientRect();
-      const itemRect = activeItem.getBoundingClientRect();
-      if (itemRect.left < containerRect.left + 28 || itemRect.right > containerRect.right - 28) {
-        activeItem.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [children, isCompact, topbarCenterSlot]);
+  }, [children, isCompact, topbarCenterSlot, updateScrollEdges, centerActiveItem]);
 
   const scrollStrip = (direction: -1 | 1) => {
     const el = stripRef.current;

@@ -14,7 +14,6 @@ import { DatePickerInput, useAnchoredPopover } from '../components/DatePickerInp
 import { NativeDialog } from '../components/NativeDialog';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { SortableTh } from '../components/SortableTh';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import {
   formatDisplayDate,
@@ -551,70 +550,29 @@ export default function CalendarPage() {
             <h1 className="page-title">Kalender</h1>
             <p className="page-subtitle">Kalender tahunan, agenda kegiatan sekolah, dan hari libur</p>
           </div>
-          <TopbarPageActions ariaLabel="Aksi kalender">
-            <a
-              href={`/calendar/export?type=calendar&year=${viewYear}`}
-              className="btn btn-sm"
-              aria-label={`Unduh PDF Kalender ${viewYear}`}
-              title={`Unduh PDF Kalender ${viewYear}`}
-            >
-              <md-ripple />
-              <FilePdf size={16} className="icon-red" aria-hidden="true" />
-              <span>PDF Kalender</span>
-            </a>
-            <a
-              href={`/calendar/export?type=agenda&year=${viewYear}`}
-              className="btn btn-sm"
-              aria-label={`Unduh PDF Agenda ${viewYear}`}
-              title={`Unduh PDF Agenda ${viewYear}`}
-            >
-              <md-ripple />
-              <FilePdf size={16} className="icon-blue" aria-hidden="true" />
-              <span>PDF Agenda</span>
-            </a>
-            <button
-              ref={triggerRef}
-              type="button"
-              className="btn btn-sm calendar-page-year-btn"
-              aria-label={`Pilih tahun, saat ini ${viewYear}`}
-              aria-expanded={isOpen}
-              aria-controls={popoverId}
-              style={{ anchorName } as React.CSSProperties}
-              {...({ popoverTarget: popoverId, popoverTargetAction: 'toggle' } as Record<string, string>)}
-            >
-              <CalendarBlank size={16} weight="duotone" className="calendar-year-icon" aria-hidden="true" />
-              <span className="num">{viewYear}</span>
-              <CaretDown size={14} weight="bold" className="calendar-year-caret" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm calendar-page-agenda-btn${agendaOpen ? ' is-active' : ''}`}
-              aria-pressed={agendaOpen}
-              aria-label={agendaOpen ? 'Tampilkan kalender tahunan' : 'Tampilkan daftar agenda dan hari libur'}
-              title={agendaOpen ? 'Kembali ke tampilan Kalender' : 'Buka daftar Agenda & Hari Libur'}
-              onClick={() => setAgendaOpen((open) => !open)}
-            >
-              {agendaOpen ? (
-                <>
-                  <CalendarBlank size={16} aria-hidden="true" />
-                  <span>Kalender</span>
-                </>
-              ) : (
-                <>
-                  <CalendarDots size={16} aria-hidden="true" />
-                  <span>Agenda</span>
-                  <span className="calendar-agenda-badge num">{yearHolidays.length + yearEvents.length}</span>
-                </>
-              )}
-            </button>
-            {canManage && agendaOpen && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={openAgendaCreate}>
-                <md-ripple />
-                <Plus size={16} aria-hidden="true" />
-                <span>Tambah</span>
-              </button>
-            )}
-          </TopbarPageActions>
+        </div>
+
+        <div className="page-header-actions panel-table-actions no-print" role="region" aria-label="Aksi ekspor kalender">
+          <a
+            href={`/calendar/export?type=calendar&year=${viewYear}`}
+            className="btn btn-sm"
+            aria-label={`Unduh PDF Kalender ${viewYear}`}
+            title={`Unduh PDF Kalender ${viewYear}`}
+          >
+            <md-ripple />
+            <FilePdf size={16} className="icon-red" aria-hidden="true" />
+            <span>PDF Kalender</span>
+          </a>
+          <a
+            href={`/calendar/export?type=agenda&year=${viewYear}`}
+            className="btn btn-sm"
+            aria-label={`Unduh PDF Agenda ${viewYear}`}
+            title={`Unduh PDF Agenda ${viewYear}`}
+          >
+            <md-ripple />
+            <FilePdf size={16} className="icon-blue" aria-hidden="true" />
+            <span>PDF Agenda</span>
+          </a>
         </div>
 
         <div className="calendar-page-layout">
@@ -622,10 +580,55 @@ export default function CalendarPage() {
             className="panel-table calendar-page-panel"
             aria-label="Kalender tahunan"
           >
-            <div className="calendar-page-toolbar">
-              <div className="cell-sub num">
-                {yearHolidays.length} hari libur &middot; {yearEvents.length} agenda
+            <div className="calendar-page-toolbar no-print">
+              <div className="calendar-toolbar-left">
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  className="btn btn-sm calendar-page-year-btn"
+                  aria-label={`Pilih tahun, saat ini ${viewYear}`}
+                  aria-expanded={isOpen}
+                  aria-controls={popoverId}
+                  style={{ anchorName } as React.CSSProperties}
+                  {...({ popoverTarget: popoverId, popoverTargetAction: 'toggle' } as Record<string, string>)}
+                >
+                  <CalendarBlank size={16} weight="duotone" className="calendar-year-icon" aria-hidden="true" />
+                  <span className="num">{viewYear}</span>
+                  <CaretDown size={14} weight="bold" className="calendar-year-caret" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm calendar-page-agenda-btn${agendaOpen ? ' is-active' : ''}`}
+                  aria-pressed={agendaOpen}
+                  aria-label={agendaOpen ? 'Tampilkan kalender tahunan' : 'Tampilkan daftar agenda dan hari libur'}
+                  title={agendaOpen ? 'Kembali ke tampilan Kalender' : 'Buka daftar Agenda & Hari Libur'}
+                  onClick={() => setAgendaOpen((open) => !open)}
+                >
+                  {agendaOpen ? (
+                    <>
+                      <CalendarBlank size={16} aria-hidden="true" />
+                      <span>Kalender</span>
+                    </>
+                  ) : (
+                    <>
+                      <CalendarDots size={16} aria-hidden="true" />
+                      <span>Agenda</span>
+                      <span className="calendar-agenda-badge num">{yearHolidays.length + yearEvents.length}</span>
+                    </>
+                  )}
+                </button>
+                <div className="cell-sub num calendar-toolbar-meta">
+                  {yearHolidays.length} hari libur &middot; {yearEvents.length} agenda
+                </div>
               </div>
+
+              {canManage && agendaOpen && (
+                <button type="button" className="btn btn-primary btn-sm calendar-toolbar-add-btn" onClick={openAgendaCreate}>
+                  <md-ripple />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah</span>
+                </button>
+              )}
 
               <div
                 ref={popoverRef}

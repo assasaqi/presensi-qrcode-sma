@@ -23,7 +23,6 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PhotoUploadField } from '../components/PhotoUploadField';
 import { QrCodeImage } from '../components/QrCodeImage';
 import { RowActionMenu } from '../components/RowActionMenu';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { downloadQrCardImage } from '../services/qrCardCanvas';
 import { renderQrToDataUrl } from '../services/qrCodeRender';
@@ -634,10 +633,10 @@ export default function MasterDataPage() {
           : 'Cetak dan unduh kartu QR presensi guru maupun siswa';
 
   const hasHeaderActions =
-    (!isWali && tab === 'students') ||
-    (!isWali && tab === 'teachers' && !isWakaOnly) ||
-    (!isWali && tab === 'classes') ||
-    tab === 'cards';
+    !isWali &&
+    (tab === 'students' ||
+      (tab === 'teachers' && !isWakaOnly) ||
+      tab === 'classes');
 
   return (
     <>
@@ -649,156 +648,142 @@ export default function MasterDataPage() {
             <h1 className="page-title">{pageTitle}</h1>
             <p className="page-subtitle">{pageSubtitle}</p>
           </div>
-          {hasHeaderActions && (
-            <TopbarPageActions ariaLabel={`Aksi ${pageTitle}`}>
-              {!isWali && tab === 'students' && (
-                <>
-                  <a
-                    href="/import-template/students"
-                    className="btn btn-sm"
-                    aria-label="Unduh Template Excel Siswa"
-                    title="Template Excel"
-                  >
-                    <md-ripple />
-                    <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
-                    <span>Template Excel</span>
-                  </a>
+        </div>
 
-                  <input
-                    ref={studentImportRef}
-                    type="file"
-                    accept=".xlsx,.csv"
-                    className="visually-hidden"
-                    onChange={(e) => handleImportUpload('students', e.currentTarget)}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => studentImportRef.current?.click()}
-                    aria-label="Impor Excel atau CSV Siswa"
-                    title="Impor Excel/CSV"
-                  >
-                    <md-ripple />
-                    <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
-                    <span>Impor</span>
-                  </button>
+        {hasHeaderActions && (
+          <div className="page-header-actions panel-table-actions no-print" role="region" aria-label={`Aksi ${pageTitle}`}>
+            {tab === 'students' && (
+              <>
+                <a
+                  href="/import-template/students"
+                  className="btn btn-sm"
+                  aria-label="Unduh Template Excel Siswa"
+                  title="Template Excel"
+                >
+                  <md-ripple />
+                  <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                  <span>Template Excel</span>
+                </a>
 
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setCarryOverType('students')}
-                    aria-label="Tarik Data Siswa dari Periode Sebelumnya"
-                    title="Tarik Data Siswa"
-                  >
-                    <md-ripple />
-                    <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
-                    <span>Tarik Data</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={openStudentCreate}
-                    aria-label="Tambah Siswa"
-                    title="Tambah Siswa"
-                  >
-                    <md-ripple />
-                    <Plus size={16} aria-hidden="true" />
-                    <span>Tambah Siswa</span>
-                  </button>
-                </>
-              )}
-
-              {!isWali && tab === 'teachers' && !isWakaOnly && (
-                <>
-                  <a
-                    href="/import-template/teachers"
-                    className="btn btn-sm"
-                    aria-label="Unduh Template Excel Guru"
-                    title="Template Excel"
-                  >
-                    <md-ripple />
-                    <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
-                    <span>Template Excel</span>
-                  </a>
-
-                  <input
-                    ref={teacherImportRef}
-                    type="file"
-                    accept=".xlsx,.csv"
-                    className="visually-hidden"
-                    onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => teacherImportRef.current?.click()}
-                    aria-label="Impor Excel atau CSV Guru"
-                    title="Impor Excel/CSV"
-                  >
-                    <md-ripple />
-                    <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
-                    <span>Impor</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={openTeacherCreate}
-                    aria-label="Tambah Guru"
-                    title="Tambah Guru"
-                  >
-                    <md-ripple />
-                    <Plus size={16} aria-hidden="true" />
-                    <span>Tambah Guru</span>
-                  </button>
-                </>
-              )}
-
-              {!isWali && tab === 'classes' && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setCarryOverType('classes')}
-                    aria-label="Tarik Data Kelas dari Periode Sebelumnya"
-                    title="Tarik Data Kelas"
-                  >
-                    <md-ripple />
-                    <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
-                    <span>Tarik Data</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={openClassCreate}
-                    aria-label="Tambah Kelas"
-                    title="Tambah Kelas"
-                  >
-                    <md-ripple />
-                    <Plus size={16} aria-hidden="true" />
-                    <span>Tambah Kelas</span>
-                  </button>
-                </>
-              )}
-
-              {tab === 'cards' && (
+                <input
+                  ref={studentImportRef}
+                  type="file"
+                  accept=".xlsx,.csv"
+                  className="visually-hidden"
+                  onChange={(e) => handleImportUpload('students', e.currentTarget)}
+                />
                 <button
                   type="button"
                   className="btn btn-sm"
-                  disabled={cardEntities.length === 0}
-                  onClick={() => setPrintPreviewOpen(true)}
-                  aria-label="Cetak Kartu QR"
-                  title="Cetak Kartu QR"
+                  onClick={() => studentImportRef.current?.click()}
+                  aria-label="Impor Excel atau CSV Siswa"
+                  title="Impor Excel/CSV"
                 >
                   <md-ripple />
-                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                  <span>Cetak</span>
+                  <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                  <span>Impor</span>
                 </button>
-              )}
-            </TopbarPageActions>
-          )}
-        </div>
+
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setCarryOverType('students')}
+                  aria-label="Tarik Data Siswa dari Periode Sebelumnya"
+                  title="Tarik Data Siswa"
+                >
+                  <md-ripple />
+                  <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+                  <span>Tarik Data</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={openStudentCreate}
+                  aria-label="Tambah Siswa"
+                  title="Tambah Siswa"
+                >
+                  <md-ripple />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah</span>
+                </button>
+              </>
+            )}
+
+            {tab === 'teachers' && !isWakaOnly && (
+              <>
+                <a
+                  href="/import-template/teachers"
+                  className="btn btn-sm"
+                  aria-label="Unduh Template Excel Guru"
+                  title="Template Excel"
+                >
+                  <md-ripple />
+                  <DownloadSimple size={16} className="icon-green" aria-hidden="true" />
+                  <span>Template Excel</span>
+                </a>
+
+                <input
+                  ref={teacherImportRef}
+                  type="file"
+                  accept=".xlsx,.csv"
+                  className="visually-hidden"
+                  onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => teacherImportRef.current?.click()}
+                  aria-label="Impor Excel atau CSV Guru"
+                  title="Impor Excel/CSV"
+                >
+                  <md-ripple />
+                  <UploadSimple size={16} className="icon-teal" aria-hidden="true" />
+                  <span>Impor</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={openTeacherCreate}
+                  aria-label="Tambah Guru"
+                  title="Tambah Guru"
+                >
+                  <md-ripple />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah</span>
+                </button>
+              </>
+            )}
+
+            {tab === 'classes' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setCarryOverType('classes')}
+                  aria-label="Tarik Data Kelas dari Periode Sebelumnya"
+                  title="Tarik Data Kelas"
+                >
+                  <md-ripple />
+                  <ArrowsDownUp size={16} className="icon-teal" aria-hidden="true" />
+                  <span>Tarik Data</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={openClassCreate}
+                  aria-label="Tambah Kelas"
+                  title="Tambah Kelas"
+                >
+                  <md-ripple />
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah</span>
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {!isWali && tab === 'students' && (
           <section className="panel-table">
@@ -1314,7 +1299,7 @@ export default function MasterDataPage() {
 
         {tab === 'cards' && (
           <section className="panel-table">
-            <div className="panel-table-head no-print">
+            <div className="panel-table-head cards-table-head no-print">
               <div className="panel-table-filters" role="region" aria-label="Filter Kartu QR">
                 {!isWali && (
                   <div className="field filter-select-class">
@@ -1349,6 +1334,20 @@ export default function MasterDataPage() {
                     </select>
                   </div>
                 )}
+              </div>
+              <div className="panel-table-actions cards-table-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={cardEntities.length === 0}
+                  onClick={() => setPrintPreviewOpen(true)}
+                  aria-label="Cetak Kartu QR"
+                  title="Cetak Kartu QR"
+                >
+                  <md-ripple />
+                  <Printer size={16} className="icon-indigo" aria-hidden="true" />
+                  <span>Cetak</span>
+                </button>
               </div>
             </div>
 
@@ -1965,7 +1964,7 @@ export default function MasterDataPage() {
           <div className="dialog-footer dialog-footer-inline">
             <button type="button" className="btn btn-sm" onClick={() => setResetModalTeacher(null)}>Batal</button>
             <button type="submit" className="btn btn-primary btn-sm" disabled={resetPasswordForm.processing}>
-              <span>{resetPasswordForm.processing ? 'Menyimpan...' : 'Simpan Password'}</span>
+              <span>{resetPasswordForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
         </form>

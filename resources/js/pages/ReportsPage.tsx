@@ -17,7 +17,6 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { StatusTag } from '../components/StatusTag';
-import { TopbarPageActions } from '../components/TopbarPageActions';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import {
   MONTH_SHORT,
@@ -593,34 +592,35 @@ export default function ReportsPage() {
                   : 'Catatan presensi harian masuk, pulang, dan ketidakhadiran siswa'}
             </p>
           </div>
-          {tab === 'daily' && (
-            <TopbarPageActions ariaLabel="Aksi laporan harian">
+        </div>
+
+        {tab === 'daily' && (
+          <div className="page-header-actions panel-table-actions no-print" role="region" aria-label="Aksi laporan harian">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.print()}
+              title="Cetak"
+            >
+              <Printer size={16} className="icon-indigo" aria-hidden="true" />
+              <span>Cetak</span>
+            </button>
+            {isAdmin && (
               <button
                 type="button"
-                className="btn btn-sm"
-                onClick={() => window.print()}
-                title="Cetak"
+                className="btn btn-sm btn-tonal"
+                disabled={isActionDisabled}
+                title={
+                  actionDisabledReason ?? 'Tandai personel tanpa catatan sebagai Alpa'
+                }
+                onClick={() => setAlpaConfirmOpen(true)}
               >
-                <Printer size={16} className="icon-indigo" aria-hidden="true" />
-                <span>Cetak</span>
+                <UserMinus size={16} className="icon-amber" aria-hidden="true" />
+                <span>Generate Alpa</span>
               </button>
-              {isAdmin && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-tonal"
-                  disabled={isActionDisabled}
-                  title={
-                    actionDisabledReason ?? 'Tandai personel tanpa catatan sebagai Alpa'
-                  }
-                  onClick={() => setAlpaConfirmOpen(true)}
-                >
-                  <UserMinus size={16} className="icon-amber" aria-hidden="true" />
-                  <span>Generate Alpa</span>
-                </button>
-              )}
-            </TopbarPageActions>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {tab === 'daily' && (isOffDay || (canManageAttendance && isDateNotToday)) && (
           <div
@@ -793,27 +793,7 @@ export default function ReportsPage() {
 
         {tab === 'logs' && canViewLogs && (
           <section className="panel-table audit-log-panel">
-            <div className="panel-table-head">
-              <div>
-                <h2 className="panel-table-title">Riwayat Perubahan</h2>
-                <div className="panel-table-meta">
-                  Jejak audit input manual, koreksi admin, dan penutupan alpa otomatis
-                </div>
-              </div>
-            </div>
-
             <div className="audit-log-toolbar no-print">
-              <div className="audit-log-search">
-                <MagnifyingGlass size={16} className="icon-blue" aria-hidden="true" />
-                <input
-                  type="search"
-                  className="control-input"
-                  placeholder="Cari aktor, aksi, atau alasan..."
-                  aria-label="Cari audit log"
-                  value={logSearch}
-                  onChange={(e) => setLogSearch(e.target.value)}
-                />
-              </div>
               <select
                 className="control-input audit-log-action-filter"
                 aria-label="Filter aksi audit log"
@@ -826,6 +806,17 @@ export default function ReportsPage() {
                 <option value="alpa_override">Override Alpa</option>
                 <option value="auto_alpa">Alpa Otomatis</option>
               </select>
+              <div className="audit-log-search">
+                <MagnifyingGlass size={16} className="icon-blue" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="control-input"
+                  placeholder="Cari aktor, aksi, atau alasan..."
+                  aria-label="Cari audit log"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel audit log perubahan presensi">
