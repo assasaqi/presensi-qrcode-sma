@@ -1,4 +1,5 @@
 import {
+  Books,
   Buildings,
   CalendarBlank,
   CalendarCheck,
@@ -161,6 +162,14 @@ function useNavModel() {
     isActive: (path) => path.startsWith('/teachers'),
   };
 
+  const subjectsSubItem: SubNavItem = {
+    id: 'master-subjects',
+    href: '/subjects',
+    label: 'Data Mapel',
+    icon: <Books size={18} className="icon-indigo" aria-hidden="true" />,
+    isActive: (path) => path.startsWith('/subjects'),
+  };
+
   const masterSubItems: SubNavItem[] = isAdmin
     ? [
         {
@@ -178,13 +187,14 @@ function useNavModel() {
           icon: <Buildings size={18} className="icon-amber" aria-hidden="true" />,
           isActive: (path) => path.startsWith('/classes'),
         },
+        subjectsSubItem,
         scheduleSubItem,
         picketSubItem,
       ]
     : isPiket || isKepalaMadrasah
       ? [picketSubItem]
       : isWakaKurikulum
-        ? [teachersSubItem, scheduleSubItem, picketSubItem]
+        ? [teachersSubItem, subjectsSubItem, scheduleSubItem, picketSubItem]
         : [];
 
   const allNavItems: NavItem[] = [
@@ -254,10 +264,10 @@ function useNavModel() {
       id: 'master',
       href: isAdmin ? '/students' : isPiket || isKepalaMadrasah ? '/picket-schedules' : '/teachers',
       matchPrefix: isAdmin
-        ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules']
+        ? ['/students', '/teachers', '/classes', '/subjects', '/teaching-schedules', '/picket-schedules']
         : isPiket || isKepalaMadrasah
           ? ['/picket-schedules']
-          : ['/teachers', '/teaching-schedules', '/picket-schedules'],
+          : ['/teachers', '/subjects', '/teaching-schedules', '/picket-schedules'],
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
       visible: isManager || isWakaKurikulum || isKepalaMadrasah,

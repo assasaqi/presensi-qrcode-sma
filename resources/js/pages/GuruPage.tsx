@@ -7,6 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
+import { DEFAULT_PAGE_SIZE, PageSizeSelect } from '../components/PageSizeSelect';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { StatusTag } from '../components/StatusTag';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
@@ -112,6 +113,7 @@ export default function GuruPage() {
 
   const [tab, setTab] = useState<GuruTab>(activeReportTab || 'daily');
   const [selectedMonth, setSelectedMonth] = useState(filters?.month ?? today.slice(0, 7));
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
   useEffect(() => {
     setTab(activeReportTab || 'daily');
@@ -167,6 +169,12 @@ export default function GuruPage() {
           }}
         />
       </div>
+      <PageSizeSelect
+        id="guru-per-page"
+        value={pageSize}
+        onChange={setPageSize}
+        ariaLabel="Jumlah baris riwayat guru"
+      />
     </div>
   );
 
@@ -342,7 +350,7 @@ export default function GuruPage() {
                     </tr>
                   ) : (
                     monthAttendances.map((rec, idx) => (
-                      <tr key={rec.id}>
+                      <tr key={rec.id} className={idx < pageSize ? undefined : 'print-only-row'}>
                         <td className="num">{idx + 1}</td>
                         <td className="num" style={{ fontWeight: 600 }}>{formatDisplayDate(rec.date)}</td>
                         <td className="num">{rec.checkIn ?? '-'}</td>

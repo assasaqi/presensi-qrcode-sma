@@ -20,7 +20,7 @@ import {
   MAX_SLOT_COUNT,
 } from '../services/operationalSlots';
 import { teacherToneStyle } from '../services/scheduleColor';
-import { MAPEL_GROUPS } from '../services/teacherMapel';
+import { abbreviateMapel, MAPEL_GROUPS } from '../services/teacherMapel';
 import { AcademicYear, AttendanceRule, SharedPageProps, Subject } from '../types/attendance';
 
 interface ScheduleRow {
@@ -143,35 +143,52 @@ export default function TeachingSchedulePage() {
     [attendanceRules, operationalDayOrder, slotCount],
   );
 
+  const activeCurriculum =
+    (schoolSetting?.activeCurriculum ?? '').trim() || 'Kurikulum Merdeka';
+
   const curriculumOptions = useMemo(() => {
-    const list = Array.from(new Set(subjects.map((s) => s.curriculum.trim()).filter(Boolean)));
-    return list.length > 0 ? list : ['Kurikulum Merdeka', 'Kurikulum 2013 (SMA)'];
-  }, [subjects]);
+    const set = new Set<string>(['Kurikulum Merdeka']);
+    if (activeCurriculum && !/kurikulum\s*2013|k13/i.test(activeCurriculum)) {
+      set.add(activeCurriculum);
+    }
+    for (const s of subjects) {
+      const cur = s.curriculum.trim();
+      if (cur && !/kurikulum\s*2013|k13/i.test(cur)) set.add(cur);
+    }
+    return Array.from(set);
+  }, [subjects, activeCurriculum]);
+
+  const defaultAutoCurriculum = curriculumOptions.includes(activeCurriculum)
+    ? activeCurriculum
+    : (curriculumOptions[0] ?? 'Kurikulum Merdeka');
 
   const subjectSelectGroups = useMemo(() => {
+    const scopedSubjects = subjects.filter(
+      (s) => s.curriculum.trim().toLowerCase() === activeCurriculum.toLowerCase(),
+    );
+    const sourceSubjects = scopedSubjects.length > 0 ? scopedSubjects : subjects;
     const groups: { label: string; options: string[] }[] = [];
     const seenLower = new Set<string>();
-    const byCurriculum = new Map<string, string[]>();
-    for (const s of subjects) {
+    const byGroup = new Map<string, string[]>();
+    for (const s of sourceSubjects) {
       const name = s.name.trim();
       if (!name || seenLower.has(name.toLowerCase())) continue;
       seenLower.add(name.toLowerCase());
-      const cur = s.curriculum.trim() || 'Kurikulum';
-      const arr = byCurriculum.get(cur) ?? [];
+      const grpLabel = s.groupName.trim() || activeCurriculum;
+      const arr = byGroup.get(grpLabel) ?? [];
       arr.push(name);
-      byCurriculum.set(cur, arr);
+      byGroup.set(grpLabel, arr);
     }
-    for (const [label, options] of byCurriculum.entries()) {
-      groups.push({ label, options });
+    for (const [label, options] of byGroup.entries()) {
+      groups.push({ label: `${label} (${activeCurriculum})`, options });
     }
-    for (const grp of MAPEL_GROUPS) {
-      const extra = grp.options.filter((opt) => !seenLower.has(opt.toLowerCase()));
-      if (extra.length > 0) {
-        groups.push({ label: grp.label, options: extra });
+    if (groups.length === 0) {
+      for (const grp of MAPEL_GROUPS) {
+        groups.push({ label: grp.label, options: [...grp.options] });
       }
     }
     return groups;
-  }, [subjects]);
+  }, [subjects, activeCurriculum]);
 
   const subjectNameSet = useMemo(
     () => new Set(subjectSelectGroups.flatMap((g) => g.options)),
@@ -191,7 +208,7 @@ export default function TeachingSchedulePage() {
   const [confirmState, setConfirmState] = useState<ConfirmActionState | null>(null);
 
   const autoForm = useForm({
-    curriculum: curriculumOptions[0] ?? 'Kurikulum Merdeka',
+    curriculum: defaultAutoCurriculum,
     mode: 'replace' as 'replace' | 'fill_empty',
   });
 
@@ -461,7 +478,7 @@ export default function TeachingSchedulePage() {
             onClick={() => {
               autoForm.clearErrors();
               autoForm.setData({
-                curriculum: curriculumOptions[0] ?? 'Kurikulum Merdeka',
+                curriculum: defaultAutoCurriculum,
                 mode: 'replace',
               });
               setAutoModalOpen(true);
@@ -571,19 +588,18 @@ export default function TeachingSchedulePage() {
                                     <button
                                       key={item.id}
                                       type="button"
-                                      className="schedule-chip"
+                                      className="schedule-chip schedule-chip-compact"
                                       style={teacherToneStyle(item.teacherId)}
                                       data-conflict={isConflict ? 'true' : undefined}
                                       title={`${item.teacherName} · ${item.kelas || '-'} · ${item.mapel} · ${item.jamKe}${item.keterangan ? ` · ${item.keterangan}` : ''}`}
                                       onClick={() => openEdit(item)}
                                     >
                                       <span className="schedule-chip-class">
-                                        <span>{item.kelas || '-'}</span>
+                                        <span>{`${item.kelas || '-'} · ${abbreviateMapel(item.mapel)}`}</span>
                                         {isConflict && (
                                           <Warning size={12} weight="fill" aria-hidden="true" />
                                         )}
                                       </span>
-                                      <span className="schedule-chip-mapel">{item.mapel}</span>
                                       <span className="schedule-chip-teacher">{item.teacherName}</span>
                                     </button>
                                   );

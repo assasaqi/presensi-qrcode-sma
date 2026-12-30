@@ -83,7 +83,7 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
   if (
     has(data, 'section') &&
     section !== '' &&
-    !['profile', 'operational', 'location', 'recaptcha'].includes(section)
+    !['profile', 'operational', 'location', 'recaptcha', 'curriculum'].includes(section)
   ) {
     errors.section = 'Bagian pengaturan tidak valid.';
   }
@@ -197,6 +197,12 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
     if (sec.length > 255) errors.recaptcha_secret_key = 'Secret Key maksimal 255 karakter.';
     else if (sec !== '') updates.recaptcha_secret_key = sec;
   }
+  if (has(data, 'active_curriculum')) {
+    const ac = text(data, 'active_curriculum');
+    if (ac === '') errors.active_curriculum = 'Kurikulum aktif wajib dipilih.';
+    else if (ac.length > 100) errors.active_curriculum = 'Nama kurikulum maksimal 100 karakter.';
+    else updates.active_curriculum = ac;
+  }
 
   const nextLocEnabled = has(updates, 'picket_location_enabled')
     ? Boolean(updates.picket_location_enabled)
@@ -234,14 +240,16 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
 
   const message =
     section === 'profile'
-      ? 'Profil madrasah berhasil diperbarui.'
+      ? 'Profil sekolah berhasil diperbarui.'
       : section === 'operational'
         ? 'Parameter operasional pemindai QR berhasil diperbarui.'
         : section === 'location'
           ? 'Pengaturan lokasi presensi Petugas Piket berhasil diperbarui.'
           : section === 'recaptcha'
             ? 'Pengaturan Cloudflare Turnstile berhasil diperbarui.'
-            : 'Pengaturan sekolah berhasil diperbarui.';
+            : section === 'curriculum'
+              ? `Kurikulum aktif berhasil diubah menjadi ${String(updates.active_curriculum ?? setting.active_curriculum ?? 'Kurikulum Merdeka')}.`
+              : 'Pengaturan sekolah berhasil diperbarui.';
   return flashSuccess(ctx, message);
 }
 

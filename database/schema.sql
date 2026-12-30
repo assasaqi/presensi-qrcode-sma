@@ -39,6 +39,7 @@ create table if not exists public.school_settings (
   recaptcha_enabled boolean not null default false,
   recaptcha_site_key varchar(255),
   recaptcha_secret_key text,
+  active_curriculum varchar(100) not null default 'Kurikulum Merdeka',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -50,6 +51,7 @@ alter table public.school_settings add column if not exists location_radius_mete
 alter table public.school_settings add column if not exists recaptcha_enabled boolean not null default false;
 alter table public.school_settings add column if not exists recaptcha_site_key varchar(255);
 alter table public.school_settings add column if not exists recaptcha_secret_key text;
+alter table public.school_settings add column if not exists active_curriculum varchar(100) not null default 'Kurikulum Merdeka';
 
 -- ---------------------------------------------------------------------
 -- Tahun ajaran
@@ -368,6 +370,7 @@ from (
     ('Kurikulum Merdeka', 'Sosiologi', 'Pilihan', 'IPS', 5::smallint),
     ('Kurikulum Merdeka', 'Geografi', 'Pilihan', 'IPS', 5::smallint),
     ('Kurikulum Merdeka', 'Antropologi', 'Pilihan', 'IPS', 5::smallint),
+    ('Kurikulum Merdeka', 'Sejarah Tingkat Lanjut', 'Pilihan', 'IPS', 5::smallint),
     ('Kurikulum Merdeka', 'Bahasa Indonesia Tingkat Lanjut', 'Pilihan', 'Bahasa', 5::smallint),
     ('Kurikulum Merdeka', 'Bahasa Inggris Tingkat Lanjut', 'Pilihan', 'Bahasa', 5::smallint),
     ('Kurikulum Merdeka', 'Bahasa Arab', 'Pilihan', 'Semua', 4::smallint),

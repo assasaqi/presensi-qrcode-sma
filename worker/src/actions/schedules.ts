@@ -217,7 +217,10 @@ export async function destroyScheduleAction(ctx: Ctx, scheduleId: number): Promi
 export async function generateScheduleAction(ctx: Ctx): Promise<Response> {
   await requireUser(ctx, ['admin'], true);
   const { data } = await readBody(ctx);
-  const curriculum = text(data, 'curriculum');
+  const setting = await getSetting(ctx);
+  const activeCurriculum = serializeSchoolSetting(setting).activeCurriculum;
+  const rawCurriculum = text(data, 'curriculum');
+  const curriculum = rawCurriculum !== '' ? rawCurriculum : activeCurriculum;
   const rawMode = text(data, 'mode');
   const mode: 'replace' | 'fill_empty' = rawMode === 'fill_empty' ? 'fill_empty' : 'replace';
 
@@ -231,8 +234,7 @@ export async function generateScheduleAction(ctx: Ctx): Promise<Response> {
   const yearId = await activeAcademicYearId(ctx.db);
   if (!yearId) failure({ curriculum: 'Belum ada tahun ajaran aktif.' });
 
-  const [setting, teachers, classRes, subjectRows, rulesRes, existingSchedules] = await Promise.all([
-    getSetting(ctx),
+  const [teachers, classRes, subjectRows, rulesRes, existingSchedules] = await Promise.all([
     selectAll<Pick<TeacherRow, 'id' | 'name' | 'position' | 'is_active'>>(() =>
       ctx.db.from('teachers').select('id, name, position, is_active').order('id') as never,
     ),

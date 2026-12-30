@@ -1,6 +1,7 @@
 import { Printer } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { MonthPickerInput } from '../components/DatePickerInput';
+import { DEFAULT_PAGE_SIZE, PageSizeSelect } from '../components/PageSizeSelect';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { Head, useAppNavigation, usePage } from '../lib/navigation';
 import { formatDisplayDate, formatDisplayMonth, getIsoWeekday } from '../services/date';
@@ -116,6 +117,7 @@ export default function MonthlyReportPage() {
   const [selectedMonth, setSelectedMonth] = useState(filters?.month ?? today.slice(0, 7));
   const [selectedClassId, setSelectedClassId] = useState<string>(filters?.classId ?? 'all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [printTarget, setPrintTarget] = useState<{ type: AttendableType; mode: 'matrix' | 'daily'; id: number } | null>(null);
 
   useEffect(() => {
@@ -560,6 +562,13 @@ export default function MonthlyReportPage() {
                 </div>
               )}
 
+              <PageSizeSelect
+                id="monthly-per-page"
+                value={pageSize}
+                onChange={setPageSize}
+                ariaLabel="Jumlah baris rekap bulanan"
+              />
+
               <search className="field filter-search">
                 <label htmlFor="monthly-search" className="visually-hidden">Cari</label>
                 <input
@@ -618,7 +627,7 @@ export default function MonthlyReportPage() {
                       ? (entity as Teacher).position || '-'
                       : classMap.get((entity as Student).classId)?.name ?? '-';
                     return (
-                      <tr key={entity.id}>
+                      <tr key={entity.id} className={idx < pageSize ? undefined : 'print-only-row'}>
                         <td className="num">{idx + 1}</td>
                         <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>
                           <span className="cell-two-lines">{entity.name}</span>
@@ -654,7 +663,7 @@ export default function MonthlyReportPage() {
 
           <div className="panel-table-foot num">
             <span>
-              {filteredEntities.length} {isTeacher ? 'guru' : 'siswa'}
+              Menampilkan {Math.min(pageSize, filteredEntities.length)} dari {filteredEntities.length} {isTeacher ? 'guru' : 'siswa'}
             </span>
             <span>{formatDisplayMonth(selectedMonth)}</span>
           </div>

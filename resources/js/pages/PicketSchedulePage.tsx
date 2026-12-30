@@ -8,6 +8,7 @@ import { TimePickerInput } from '../components/TimePickerInput';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
 import { DAY_LABELS, getOperationalDays, resolvePicketDayHours } from '../services/operationalSlots';
+import { teacherToneStyle } from '../services/scheduleColor';
 import { AcademicYear, AttendanceRule, PicketScheduleRow, SharedPageProps } from '../types/attendance';
 
 interface TeacherOption {
@@ -345,7 +346,12 @@ export default function PicketSchedulePage() {
                         ) : (
                           <ul className="picket-teacher-list">
                             {group.rows.map((row) => (
-                              <li key={row.id} className="picket-teacher-item" title={row.teacherName}>
+                              <li
+                                key={row.id}
+                                className="picket-teacher-item picket-teacher-card"
+                                style={teacherToneStyle(row.teacherId)}
+                                title={row.teacherName}
+                              >
                                 {row.teacherName}
                                 {row.teacherActive === false ? ' (Nonaktif)' : ''}
                               </li>

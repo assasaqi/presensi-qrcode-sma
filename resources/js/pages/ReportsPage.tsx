@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
+import { DEFAULT_PAGE_SIZE, PageSizeSelect } from '../components/PageSizeSelect';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { RowActionMenu } from '../components/RowActionMenu';
 import { StatusTag } from '../components/StatusTag';
@@ -221,6 +222,8 @@ export default function ReportsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [logSearch, setLogSearch] = useState('');
   const [logAction, setLogAction] = useState('all');
+  const [dailyPageSize, setDailyPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const [logPageSize, setLogPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [attendanceDialog, setAttendanceDialog] = useState<AttendanceDialogState | null>(null);
   const [formStatus, setFormStatus] = useState<AttendanceRecord['status']>('sakit');
   const [formNotes, setFormNotes] = useState('');
@@ -532,6 +535,13 @@ export default function ReportsPage() {
         />
       </div>
 
+      <PageSizeSelect
+        id="report-daily-per-page"
+        value={dailyPageSize}
+        onChange={setDailyPageSize}
+        ariaLabel="Jumlah baris laporan harian"
+      />
+
       <search className="field filter-search">
         <label htmlFor="report-search" className="visually-hidden">Cari</label>
         <input
@@ -699,7 +709,7 @@ export default function ReportsPage() {
                         ? (entity as Teacher).position
                         : classMap.get((entity as Student).classId)?.name ?? '-';
                       return (
-                        <tr key={entity.id}>
+                        <tr key={entity.id} className={idx < dailyPageSize ? undefined : 'print-only-row'}>
                           <td className="num">{idx + 1}</td>
                           <td className="cell-wrap col-name-wide" style={{ fontWeight: 600 }}>
                             <span className="cell-two-lines">{entity.name}</span>
@@ -806,6 +816,12 @@ export default function ReportsPage() {
                 <option value="alpa_override">Override Alpa</option>
                 <option value="auto_alpa">Alpa Otomatis</option>
               </select>
+              <PageSizeSelect
+                id="audit-log-per-page"
+                value={logPageSize}
+                onChange={setLogPageSize}
+                ariaLabel="Jumlah baris audit log"
+              />
               <div className="audit-log-search">
                 <MagnifyingGlass size={16} className="icon-blue" aria-hidden="true" />
                 <input
@@ -845,12 +861,12 @@ export default function ReportsPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredLogs.map((log) => {
+                    filteredLogs.map((log, idx) => {
                       const timestamp = formatLogTimestamp(log.createdAt);
                       const meta = getLogActionMeta(log.action);
                       const changes = buildLogChanges(log);
                       return (
-                        <tr key={log.id}>
+                        <tr key={log.id} className={idx < logPageSize ? undefined : 'print-only-row'}>
                           <td>
                             <div className="audit-time">
                               <span className="num">{timestamp.date}</span>
@@ -902,7 +918,7 @@ export default function ReportsPage() {
               </table>
             </div>
             <div className="panel-table-foot num">
-              <span>Menampilkan {filteredLogs.length} dari {logs.length} entri terbaru</span>
+              <span>Menampilkan {Math.min(logPageSize, filteredLogs.length)} dari {filteredLogs.length} entri</span>
               <span>Maksimal 200 entri</span>
             </div>
           </section>

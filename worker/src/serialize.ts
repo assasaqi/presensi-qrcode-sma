@@ -251,5 +251,6 @@ export function serializeSchoolSetting(s: SchoolSettingRow) {
     recaptchaSiteKey: siteKey,
     hasRecaptchaSecret: hasSecret,
     recaptchaActive: recaptchaEnabled && siteKey !== '' && hasSecret,
+    activeCurriculum: (s.active_curriculum ?? '').trim() || 'Kurikulum Merdeka',
   };
 }

@@ -133,3 +133,14 @@ export async function renderSettings(ctx: Ctx, tab: SettingsTab): Promise<Record
     subjects: subjects.map(serializeSubject),
   };
 }
+
+export async function renderSubjects(ctx: Ctx): Promise<Record<string, unknown>> {
+  const subjects = await selectAll<SubjectRow>(() =>
+    ctx.db.from('subjects').select('*').order('curriculum').order('group_name').order('name').order('id') as never,
+  );
+  const base = await baseProps(ctx);
+  return {
+    ...base,
+    subjects: subjects.map(serializeSubject),
+  };
+}

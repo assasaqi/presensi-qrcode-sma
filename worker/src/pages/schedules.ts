@@ -97,7 +97,7 @@ export async function renderTeachingSchedules(ctx: Ctx): Promise<Record<string, 
 
 export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<string, unknown>> {
   const activeYearId = await activeAcademicYearId(ctx.db);
-  const [schedules, teachers, classRes] = await Promise.all([
+  const [schedules, teachers, classRes, rulesRes] = await Promise.all([
     selectAll<TeachingScheduleRow>(() => {
       let q = ctx.db.from('teaching_schedules').select('*').order('day_of_week').order('id');
       if (activeYearId) q = q.eq('academic_year_id', activeYearId);
@@ -116,6 +116,7 @@ export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<stri
       if (activeYearId) q = q.eq('academic_year_id', activeYearId);
       return q;
     })(),
+    ctx.db.from('attendance_rules').select('*').order('target_type').order('day_of_week').order('id'),
   ]);
 
   const canonicalClassNames = new Map<string, string>();
@@ -220,9 +221,31 @@ export async function renderTeachingScheduleRecap(ctx: Ctx): Promise<Record<stri
     };
   });
 
+  const teacherMap = new Map(teachers.map((t) => [Number(t.id), t]));
+  const matrixSchedules = schedules.map((row) => {
+    const teacher = teacherMap.get(Number(row.teacher_id));
+    return {
+      id: Number(row.id),
+      teacherId: Number(row.teacher_id),
+      teacherName: teacher?.name ?? '-',
+      teacherNip: teacher?.nip ?? null,
+      teacherPosition: teacher
+        ? teacherPositionLabel({ position: teacher.position ?? 'Guru', is_active: teacher.is_active })
+        : 'Guru',
+      teacherActive: teacher ? Boolean(teacher.is_active) : null,
+      dayOfWeek: Number(row.day_of_week),
+      mapel: row.mapel,
+      kelas: row.kelas ?? '',
+      jamKe: row.jam_ke ?? '',
+      keterangan: row.keterangan ?? '',
+    };
+  });
+
   const base = await baseProps(ctx);
   return {
     ...base,
     recap,
+    matrixSchedules,
+    attendanceRules: ((rulesRes.data ?? []) as AttendanceRuleRow[]).map(serializeRule),
   };
 }

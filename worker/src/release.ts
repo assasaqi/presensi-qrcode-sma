@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.10.1',
-  releasedAt: '29 Desember 2026',
+  version: '2.11.0',
+  releasedAt: '30 Desember 2026',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Penataan ulang tombol aksi di bawah judul halaman rata kiri di desktop & terpusat di mobile/tablet, filter non-pencarian di kiri & pencarian di kanan, serta perbaikan gulir horizontal & mask iOS WebKit',
-    'Perapian halaman Pengaturan (tablet & mobile), tab Profil Sekolah, Operasional, Mata Pelajaran, Keamanan & Lokasi 2 kolom, serta baris toolbar Kalender',
-    'Penyeragaman label tombol Tambah/Simpan serta garis pembatas melengkung di bawah judul halaman, logo sidebar, dan header menu mobile',
+    'Menu baru Data Mapel (/subjects) di grup Data Master dengan fitur Kurikulum Aktif SMA terintegrasi ke Jadwal Mengajar & Buat Otomatis',
+    'Desain ulang Rekap Jadwal Mengajar ringkas per guru di layar dan cetak matriks 1 lembar A4 Landscape, serta kartu jadwal & piket guru berwarna unik',
+    'Dropdown jumlah baris (10 / 25 / 50 / 100, default 25) pada seluruh tabel utama dan penyesuaian standar Kurikulum Merdeka SMA terbaru',
   ],
 } as const;
 
