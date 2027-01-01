@@ -7,11 +7,12 @@
  *   npm run db:local
  *
  * Env opsional (default untuk Laragon):
- *   PGHOST=127.0.0.1  PGPORT=5432  PGUSER=postgres  PGPASSWORD=root
+ *   PGHOST=127.0.0.1  PGPORT=5432  PGUSER=postgres  PGPASSWORD=root (hanya untuk host loopback)
  *   PGDATABASE=presensiqr  PSQL_BIN=C:/laragon/bin/postgresql/pgsql/bin/psql.exe
+ *   ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_PIN (opsional; default dibuat acak)
  */
 import { spawnSync } from 'node:child_process';
-import { pbkdf2Sync, randomBytes } from 'node:crypto';
+import { pbkdf2Sync, randomBytes, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,11 +21,14 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SCHEMA = resolve(HERE, 'schema.sql');
 const CALENDAR_SEED = resolve(HERE, 'calendar-seed.sql');
 
+const DB_HOST = process.env.PGHOST || '127.0.0.1';
+const DB_LOOPBACK = DB_HOST === '127.0.0.1' || DB_HOST === 'localhost' || DB_HOST === '::1';
+
 const DB = {
-  host: process.env.PGHOST || '127.0.0.1',
+  host: DB_HOST,
   port: process.env.PGPORT || '5432',
   user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || 'root',
+  password: process.env.PGPASSWORD ?? (DB_LOOPBACK ? 'root' : ''),
   database: process.env.PGDATABASE || 'presensiqr_sma',
 };
 
@@ -33,10 +37,10 @@ if (!/^[A-Za-z0-9_]+$/.test(DB.database)) {
   process.exit(1);
 }
 
-const DEFAULT_ADMIN = {
-  username: '50202062186002',
-  password: 'GantiPasswordSegera!123',
-  kioskPin: '482910',
+const ADMIN = {
+  username: (process.env.ADMIN_USERNAME || `admin_${randomBytes(4).toString('hex')}`).trim(),
+  password: process.env.ADMIN_PASSWORD || `Pq-${randomBytes(9).toString('base64url')}`,
+  kioskPin: process.env.ADMIN_PIN || String(randomInt(100000, 1000000)),
   name: 'Super Admin',
 };
 
@@ -158,14 +162,14 @@ where not exists (
 );`);
   }
 
-  const passwordHash = hashSecret(DEFAULT_ADMIN.password);
-  const pinHash = hashSecret(DEFAULT_ADMIN.kioskPin);
+  const passwordHash = hashSecret(ADMIN.password);
+  const pinHash = hashSecret(ADMIN.kioskPin);
   statements.push(`
-insert into public.users (name, username, password_hash, role, teacher_id, kiosk_pin_hash, is_active)
-select ${sqlString(DEFAULT_ADMIN.name)}, ${sqlString(DEFAULT_ADMIN.username)}, ${sqlString(passwordHash)},
-       'admin', null, ${sqlString(pinHash)}, true
+insert into public.users (name, username, password_hash, role, teacher_id, kiosk_pin_hash, must_change_password, is_active)
+select ${sqlString(ADMIN.name)}, ${sqlString(ADMIN.username)}, ${sqlString(passwordHash)},
+       'admin', null, ${sqlString(pinHash)}, true, true
 where not exists (select 1 from public.users where role = 'admin')
-  and not exists (select 1 from public.users where username = ${sqlString(DEFAULT_ADMIN.username)});`);
+  and not exists (select 1 from public.users where username = ${sqlString(ADMIN.username)});`);
 
   return statements.join('\n');
 }
@@ -191,11 +195,11 @@ function seed() {
   );
   console.log('  Ringkasan:', summary);
   if (!hadAdmin) {
-    console.log('  Akun Super Admin default dibuat:');
-    console.log(`    Username : ${DEFAULT_ADMIN.username}`);
-    console.log(`    Password : ${DEFAULT_ADMIN.password}`);
-    console.log(`    PIN Kiosk: ${DEFAULT_ADMIN.kioskPin}`);
-    console.log('  ⚠ SEGERA GANTI kata sandi dan PIN melalui menu Pengaturan → Pengguna.');
+    console.log('  Akun Super Admin awal dibuat (kata sandi wajib diganti saat login pertama):');
+    console.log(`    Username : ${ADMIN.username}`);
+    console.log(`    Password : ${ADMIN.password}`);
+    console.log(`    PIN Kiosk: ${ADMIN.kioskPin}`);
+    console.log('  ⚠ Ganti kata sandi dan PIN melalui menu Pengaturan → Pengguna setelah masuk.');
   }
 }
 

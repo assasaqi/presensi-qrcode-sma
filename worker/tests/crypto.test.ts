@@ -32,18 +32,18 @@ describe('crypto helpers', () => {
   });
 
   it('hashSecret → format pbkdf2$iterasi$salt$hash dan verifySecret cocok', async () => {
-    const hash = await hashSecret('GantiPasswordSegera!123', 1000);
+    const hash = await hashSecret('ContohSandi!123', 1000);
     expect(hash).toMatch(/^pbkdf2\$1000\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/);
-    expect(await verifySecret('GantiPasswordSegera!123', hash)).toBe(true);
+    expect(await verifySecret('ContohSandi!123', hash)).toBe(true);
     expect(await verifySecret('salah', hash)).toBe(false);
   });
 
   it('salt acak → hash berbeda untuk rahasia sama', async () => {
-    const a = await hashSecret('482910', 1000);
-    const b = await hashSecret('482910', 1000);
+    const a = await hashSecret('123456', 1000);
+    const b = await hashSecret('123456', 1000);
     expect(a).not.toBe(b);
-    expect(await verifySecret('482910', a)).toBe(true);
-    expect(await verifySecret('482910', b)).toBe(true);
+    expect(await verifySecret('123456', a)).toBe(true);
+    expect(await verifySecret('123456', b)).toBe(true);
   });
 
   it('verifySecret menolak format tidak dikenal / null', async () => {

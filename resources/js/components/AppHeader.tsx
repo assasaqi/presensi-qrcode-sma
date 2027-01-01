@@ -149,7 +149,7 @@ function useNavModel() {
   const picketSubItem: SubNavItem = {
     id: 'master-pickets',
     href: '/picket-schedules',
-    label: 'Jadwal Piket',
+    label: 'Kegiatan',
     icon: <CalendarDots size={18} className="icon-teal" aria-hidden="true" />,
     isActive: (path) => path.startsWith('/picket-schedules'),
   };

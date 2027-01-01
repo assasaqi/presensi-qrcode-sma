@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.11.0',
-  releasedAt: '30 Desember 2026',
+  version: '2.12.0',
+  releasedAt: '1 Januari 2027',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Menu baru Data Mapel (/subjects) di grup Data Master dengan fitur Kurikulum Aktif SMA terintegrasi ke Jadwal Mengajar & Buat Otomatis',
-    'Desain ulang Rekap Jadwal Mengajar ringkas per guru di layar dan cetak matriks 1 lembar A4 Landscape, serta kartu jadwal & piket guru berwarna unik',
-    'Dropdown jumlah baris (10 / 25 / 50 / 100, default 25) pada seluruh tabel utama dan penyesuaian standar Kurikulum Merdeka SMA terbaru',
+    'Pengaturan Notifikasi Scan QR di /settings/notifications dengan 5 saklar tersimpan otomatis, suara panggilan nama & status kehadiran, dan notifikasi desktop browser',
+    'Saklar switch baru untuk pengaturan serta status Data Siswa, Data Guru, Akun Pengguna, Tahun Ajaran, dan Kurikulum, plus wajib ganti kata sandi saat login pertama',
+    'Peningkatan keamanan kredensial, throttle keluar kiosk, dan perubahan label Jadwal Piket menjadi Kegiatan',
   ],
 } as const;
 

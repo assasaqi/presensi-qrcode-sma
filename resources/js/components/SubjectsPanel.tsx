@@ -1,4 +1,4 @@
-import { CheckCircle, PencilSimple, Plus, Printer, Trash } from '@phosphor-icons/react';
+import { PencilSimple, Plus, Printer, Trash } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { getTodayIso } from '../services/date';
@@ -8,6 +8,7 @@ import { DEFAULT_PAGE_SIZE, PageSizeSelect } from './PageSizeSelect';
 import { PrintReportFooter, PrintReportHeader } from './PrintReportHeader';
 import { RowActionMenu } from './RowActionMenu';
 import { SortableTh } from './SortableTh';
+import { StatusSwitch } from './ToggleSwitch';
 
 export const CURRICULUM_OPTIONS = ['Kurikulum Merdeka'] as const;
 
@@ -278,25 +279,19 @@ export function SubjectsPanel({
               </select>
             </div>
 
-            {isSelectedActive ? (
-              <span className="status-tag" data-tone="ok" title="Kurikulum ini sedang aktif untuk jadwal mengajar">
-                <CheckCircle size={14} weight="fill" aria-hidden="true" />
-                <span>Aktif</span>
-              </span>
-            ) : (
-              canManage && (
-                <button
-                  type="button"
-                  className="btn btn-tonal btn-sm"
-                  disabled={activatingCurriculum}
-                  onClick={handleActivateCurriculum}
-                  title={`Aktifkan ${selectedCurriculum} sebagai kurikulum utama`}
-                >
-                  <CheckCircle size={15} className="icon-green" aria-hidden="true" />
-                  <span>{activatingCurriculum ? 'Mengaktifkan...' : 'Aktifkan'}</span>
-                </button>
-              )
-            )}
+            <StatusSwitch
+              checked={isSelectedActive}
+              disabled={!canManage || isSelectedActive || activatingCurriculum}
+              ariaLabel={`Kurikulum ${selectedCurriculum}: ${isSelectedActive ? 'Aktif' : 'Nonaktif'}`}
+              title={
+                isSelectedActive
+                  ? `${selectedCurriculum} sedang aktif untuk jadwal mengajar`
+                  : `Aktifkan ${selectedCurriculum} sebagai kurikulum utama`
+              }
+              onChange={(next) => {
+                if (next && !isSelectedActive) handleActivateCurriculum();
+              }}
+            />
 
             <PageSizeSelect
               id="subj-per-page"

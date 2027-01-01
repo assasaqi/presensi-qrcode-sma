@@ -23,6 +23,7 @@ export async function baseProps(ctx: Ctx): Promise<Record<string, unknown>> {
             teacherId: u.teacher_id,
             photoUrl: u.photoUrl ?? null,
             isActive: u.is_active,
+            mustChangePassword: u.mustChangePassword,
             homeroomClassIds: u.homeroomClassIds,
             additionalTasks: u.additionalTasks,
             isWakaKurikulum: u.isWakaKurikulum,

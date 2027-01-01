@@ -21,7 +21,7 @@ import type {
 import { baseProps, loadClasses, loadTeachersForMaster, mapClass } from './shared';
 
 export type MasterTab = 'students' | 'teachers' | 'classes' | 'cards';
-export type SettingsTab = 'school' | 'operational' | 'subjects' | 'users' | 'security' | 'holidays' | 'rules' | 'academic-years';
+export type SettingsTab = 'school' | 'operational' | 'subjects' | 'users' | 'security' | 'notifications' | 'holidays' | 'rules' | 'academic-years';
 
 async function loadAcademicYears(ctx: Ctx, activeOnly = false): Promise<AcademicYearRow[]> {
   return selectAll<AcademicYearRow>(() => {

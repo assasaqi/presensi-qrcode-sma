@@ -114,6 +114,7 @@ export function serializeUser(u: UserRow) {
     photoUrl: resolveEntityPhotoUrl('user', Number(u.id), u.photo_path, u.updated_at),
     photoPath: /^https:\/\//i.test(photoPath) ? photoPath : null,
     isActive: Boolean(u.is_active),
+    mustChangePassword: Boolean(u.must_change_password),
   };
 }
 
@@ -252,5 +253,10 @@ export function serializeSchoolSetting(s: SchoolSettingRow) {
     hasRecaptchaSecret: hasSecret,
     recaptchaActive: recaptchaEnabled && siteKey !== '' && hasSecret,
     activeCurriculum: (s.active_curriculum ?? '').trim() || 'Kurikulum Merdeka',
+    scanSoundEnabled: s.scan_sound_enabled !== false,
+    scanVoiceEnabled: s.scan_voice_enabled !== false,
+    scanNotifySuccess: s.scan_notify_success !== false,
+    scanNotifyError: s.scan_notify_error !== false,
+    scanNotifyBrowser: s.scan_notify_browser !== false,
   };
 }

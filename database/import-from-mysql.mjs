@@ -23,11 +23,14 @@ const MYSQL = {
   database: process.env.MYSQL_DATABASE || 'absen_qrcode',
 };
 
+const PG_HOST = process.env.PGHOST || '127.0.0.1';
+const PG_LOOPBACK = PG_HOST === '127.0.0.1' || PG_HOST === 'localhost' || PG_HOST === '::1';
+
 const PG = {
-  host: process.env.PGHOST || '127.0.0.1',
+  host: PG_HOST,
   port: Number(process.env.PGPORT || 5432),
   user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || 'root',
+  password: process.env.PGPASSWORD ?? (PG_LOOPBACK ? 'root' : ''),
   database: process.env.PGDATABASE || 'presensiqr_sma',
 };
 

@@ -49,11 +49,21 @@ export async function resolvePageForPath(
 
   const home = homePathForRole(user.role);
   if (path === '/' || path === '/login') {
+    if (user.mustChangePassword) {
+      return { component: 'GantiPasswordPage', props: await baseProps(ctx), url: '/ganti-password' };
+    }
     return resolvePageForPath(ctx, home, opts);
   }
 
   const rctx: Ctx = { ...ctx, url: new URL(path + search, 'http://local') };
   const url = path + search;
+
+  if (user.mustChangePassword && path !== '/ganti-password') {
+    return { component: 'GantiPasswordPage', props: await baseProps(ctx), url: '/ganti-password' };
+  }
+  if (path === '/ganti-password') {
+    return { component: 'GantiPasswordPage', props: await baseProps(ctx), url };
+  }
   const isAdmin = user.role === 'admin';
   const isPiket = user.role === 'piket';
   const isWali = user.role === 'wali_kelas';
@@ -142,6 +152,7 @@ export async function resolvePageForPath(
     case '/settings/subjects':
     case '/settings/users':
     case '/settings/security':
+    case '/settings/notifications':
     case '/academic-years':
     case '/attendance-rules': {
       if (!isAdmin) deny();
@@ -152,6 +163,7 @@ export async function resolvePageForPath(
           '/settings/subjects': 'subjects',
           '/settings/users': 'users',
           '/settings/security': 'security',
+          '/settings/notifications': 'notifications',
           '/academic-years': 'academic-years',
           '/attendance-rules': 'rules',
         } as Record<string, SettingsTab>

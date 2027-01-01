@@ -648,11 +648,13 @@ export class LocalDb {
   readonly storage: { from(bucket: string): LocalStorageBucket };
 
   constructor(config: LocalDbConfig = {}) {
+    const host = config.host ?? '127.0.0.1';
+    const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1';
     this.pool = new Pool({
-      host: config.host ?? '127.0.0.1',
+      host,
       port: config.port ?? 5432,
       user: config.user ?? 'postgres',
-      password: config.password ?? 'root',
+      password: config.password ?? (isLoopback ? 'root' : ''),
       database: config.database ?? 'presensiqr_sma',
       max: 8,
       application_name: 'presensiqr-local',

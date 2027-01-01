@@ -25,7 +25,13 @@ import { usePicketLocation } from '../services/geolocation';
 import { getJson, HttpStatusError, postJson } from '../services/http';
 import { createQrHoldGuard } from '../services/qrHoldGuard';
 import { playScanSound, unlockScanAudio } from '../services/sound';
-import { primeScanSpeech, speakScanFeedback, stopScanSpeech, unlockScanSpeech } from '../services/speech';
+import {
+  buildScanNotification,
+  primeScanSpeech,
+  speakScanFeedback,
+  stopScanSpeech,
+  unlockScanSpeech,
+} from '../services/speech';
 import {
   AttendanceRecord,
   Classroom,
@@ -45,6 +51,23 @@ interface KioskProps extends SharedPageProps {
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
+}
+
+interface ScanFeedbackSettings {
+  sound: boolean;
+  voice: boolean;
+  notifySuccess: boolean;
+  notifyError: boolean;
+  notifyBrowser: boolean;
+}
+
+function genericKioskRoleLabel(result: ScanEvaluation): string {
+  if (result.entityType === 'teacher') return 'Guru';
+  if (result.entityType === 'student') return 'Siswa';
+  const raw = result.entityRoleLabel?.trim() ?? '';
+  if (/^guru\b/i.test(raw)) return 'Guru';
+  if (/^siswa\b/i.test(raw)) return 'Siswa';
+  return '';
 }
 
 export default function KioskPage() {
@@ -97,6 +120,13 @@ export default function KioskPage() {
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
   const scanningRef = useRef(false);
   const mutedRef = useRef(false);
+  const scanSettingsRef = useRef<ScanFeedbackSettings>({
+    sound: schoolSetting?.scanSoundEnabled !== false,
+    voice: schoolSetting?.scanVoiceEnabled !== false,
+    notifySuccess: schoolSetting?.scanNotifySuccess !== false,
+    notifyError: schoolSetting?.scanNotifyError !== false,
+    notifyBrowser: schoolSetting?.scanNotifyBrowser !== false,
+  });
   const qrHoldGuardRef = useRef(createQrHoldGuard({ awayResetMs: 2500, cooldownMs: 5000 }));
   const feedbackTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
@@ -123,6 +153,22 @@ export default function KioskPage() {
   }, [muted]);
 
   useEffect(() => {
+    scanSettingsRef.current = {
+      sound: schoolSetting?.scanSoundEnabled !== false,
+      voice: schoolSetting?.scanVoiceEnabled !== false,
+      notifySuccess: schoolSetting?.scanNotifySuccess !== false,
+      notifyError: schoolSetting?.scanNotifyError !== false,
+      notifyBrowser: schoolSetting?.scanNotifyBrowser !== false,
+    };
+  }, [
+    schoolSetting?.scanSoundEnabled,
+    schoolSetting?.scanVoiceEnabled,
+    schoolSetting?.scanNotifySuccess,
+    schoolSetting?.scanNotifyError,
+    schoolSetting?.scanNotifyBrowser,
+  ]);
+
+  useEffect(() => {
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
@@ -135,9 +181,56 @@ export default function KioskPage() {
 
   const unlockAudioFeedback = useCallback(() => {
     if (mutedRef.current) return;
-    unlockScanAudio();
-    unlockScanSpeech();
+    const settings = scanSettingsRef.current;
+    if (settings.sound) unlockScanAudio();
+    if (settings.voice) unlockScanSpeech();
+    if (
+      settings.notifyBrowser &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'default'
+    ) {
+      try {
+        void Promise.resolve(Notification.requestPermission()).catch(() => undefined);
+      } catch {
+        // ignore browsers without Notification permission request
+      }
+    }
   }, []);
+
+  const showBrowserNotification = useCallback((evaluation: ScanEvaluation) => {
+    const settings = scanSettingsRef.current;
+    if (!settings.notifyBrowser) return;
+    if (evaluation.ok ? !settings.notifySuccess : !settings.notifyError) return;
+    if (typeof document === 'undefined' || !document.hidden) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+
+    const { title, detail } = buildScanNotification(evaluation);
+    const name = evaluation.entityName?.trim() ?? '';
+    const roleLabel = genericKioskRoleLabel(evaluation);
+    const identity = [name, roleLabel ? `(${roleLabel})` : ''].filter(Boolean).join(' ');
+    const body = [identity, evaluation.message || detail].filter(Boolean).join('\n');
+    try {
+      new Notification(title, {
+        body: body || undefined,
+        silent: false,
+      });
+    } catch {
+      // ignore if the browser rejects notifications
+    }
+  }, []);
+
+  const playScanFeedback = useCallback(
+    (evaluation: ScanEvaluation) => {
+      const settings = scanSettingsRef.current;
+      const isMuted = mutedRef.current;
+      const soundKind =
+        evaluation.tone === 'err' ? 'err' : evaluation.tone === 'warn' ? 'warn' : 'ok';
+      playScanSound(soundKind, isMuted || !settings.sound);
+      speakScanFeedback(evaluation, isMuted || !settings.voice);
+      showBrowserNotification(evaluation);
+    },
+    [showBrowserNotification],
+  );
 
   useEffect(() => {
     primeScanSpeech();
@@ -270,8 +363,7 @@ export default function KioskPage() {
             };
             setScanResult(errEval);
             scheduleFeedbackClear();
-            playScanSound('err', mutedRef.current);
-            speakScanFeedback(errEval, mutedRef.current);
+            playScanFeedback(errEval);
             return;
           }
           coordsPayload = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
@@ -283,11 +375,7 @@ export default function KioskPage() {
         });
         setScanResult(result);
         scheduleFeedbackClear();
-        playScanSound(
-          result.tone === 'err' ? 'err' : result.tone === 'warn' ? 'warn' : 'ok',
-          mutedRef.current,
-        );
-        speakScanFeedback(result, mutedRef.current);
+        playScanFeedback(result);
         await refreshToday();
         if (result.ok) {
           await queryClient.invalidateQueries({ queryKey: ['page'] });
@@ -311,13 +399,12 @@ export default function KioskPage() {
         };
         setScanResult(errEval);
         scheduleFeedbackClear();
-        playScanSound('err', mutedRef.current);
-        speakScanFeedback(errEval, mutedRef.current);
+        playScanFeedback(errEval);
       } finally {
         scanningRef.current = false;
       }
     },
-    [refreshToday, scheduleFeedbackClear, isPiketGeofenced, picketLocation],
+    [refreshToday, scheduleFeedbackClear, isPiketGeofenced, picketLocation, playScanFeedback],
   );
 
   const submitQrTokenRef = useRef(submitQrToken);
@@ -495,8 +582,8 @@ export default function KioskPage() {
           if (nextMuted) {
             stopScanSpeech();
           } else {
-            unlockScanAudio();
-            unlockScanSpeech();
+            if (scanSettingsRef.current.sound) unlockScanAudio();
+            if (scanSettingsRef.current.voice) unlockScanSpeech();
           }
           setMuted(nextMuted);
         }}
@@ -640,8 +727,8 @@ export default function KioskPage() {
                     {scanResult.entityName && (
                       <div className="scan-feedback-person">
                         <span className="scan-feedback-name">{scanResult.entityName}</span>
-                        {scanResult.entityRoleLabel && (
-                          <span className="scan-feedback-role">{scanResult.entityRoleLabel}</span>
+                        {genericKioskRoleLabel(scanResult) && (
+                          <span className="scan-feedback-role">{genericKioskRoleLabel(scanResult)}</span>
                         )}
                       </div>
                     )}

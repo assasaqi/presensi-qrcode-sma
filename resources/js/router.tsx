@@ -103,6 +103,7 @@ const PicketSchedulePage = lazyWithRetry(() => import('./pages/PicketSchedulePag
 const TeachingSchedulePage = lazyWithRetry(() => import('./pages/TeachingSchedulePage'));
 const TeachingScheduleRecapPage = lazyWithRetry(() => import('./pages/TeachingScheduleRecapPage'));
 const SettingsPage = lazyWithRetry(() => import('./pages/SettingsPage'));
+const GantiPasswordPage = lazyWithRetry(() => import('./pages/GantiPasswordPage'));
 
 export interface RouterContext {
   queryClient: typeof queryClient;
@@ -112,6 +113,10 @@ export function homePathForRole(role: Role): string {
   if (role === 'guru') return '/guru';
   if (role === 'kepala_madrasah') return '/reports/daily';
   return '/dashboard';
+}
+
+function postAuthPath(user: Pick<User, 'role' | 'mustChangePassword'>): string {
+  return user.mustChangePassword ? '/ganti-password' : homePathForRole(user.role);
 }
 
 function canAccess(
@@ -178,7 +183,7 @@ const indexRoute = createRoute({
     if (!session.auth.user) {
       throw redirect({ to: '/login' });
     }
-    throw redirect({ to: homePathForRole(session.auth.user.role) as never });
+    throw redirect({ to: postAuthPath(session.auth.user) as never });
   },
 });
 
@@ -188,7 +193,7 @@ const loginRoute = createRoute({
   beforeLoad: async ({ context }) => {
     const session = await context.queryClient.ensureQueryData(sessionQueryOptions());
     if (session.auth.user) {
-      throw redirect({ to: homePathForRole(session.auth.user.role) as never });
+      throw redirect({ to: postAuthPath(session.auth.user) as never });
     }
   },
   loader: ({ context }) => context.queryClient.ensureQueryData(sessionQueryOptions()),
@@ -205,10 +210,13 @@ const loginRoute = createRoute({
 const authLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: '_auth',
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, location }) => {
     const session = await context.queryClient.ensureQueryData(sessionQueryOptions());
     if (!session.auth.user) {
       throw redirect({ to: '/login' });
+    }
+    if (session.auth.user.mustChangePassword && location.pathname !== '/ganti-password') {
+      throw redirect({ to: '/ganti-password' as never });
     }
     return { session };
   },
@@ -239,6 +247,9 @@ function makeGuardedRoute(
     path,
     beforeLoad: ({ context }) => {
       const user = (context as { session: SharedPageProps }).session.auth.user!;
+      if (user.mustChangePassword && path !== '/ganti-password') {
+        throw redirect({ to: '/ganti-password' as never });
+      }
       if (!canAccess(user, roles, allowWakaOrOpts)) {
         setFlashMessage({ error: 'Akses ditolak untuk peran Anda.' });
         throw redirect({ to: homePathForRole(user.role) as never });
@@ -281,6 +292,14 @@ const routeTree = rootRoute.addChildren([
     makeGuardedRoute('/settings/subjects', SettingsPage, ['admin']),
     makeGuardedRoute('/settings/users', SettingsPage, ['admin']),
     makeGuardedRoute('/settings/security', SettingsPage, ['admin']),
+    makeGuardedRoute('/settings/notifications', SettingsPage, ['admin']),
+    makeGuardedRoute('/ganti-password', GantiPasswordPage, [
+      'admin',
+      'piket',
+      'wali_kelas',
+      'guru',
+      'kepala_madrasah',
+    ]),
     makeGuardedRoute('/academic-years', SettingsPage, ['admin']),
     makeGuardedRoute('/attendance-rules', SettingsPage, ['admin']),
   ]),

@@ -83,7 +83,7 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
   if (
     has(data, 'section') &&
     section !== '' &&
-    !['profile', 'operational', 'location', 'recaptcha', 'curriculum'].includes(section)
+    !['profile', 'operational', 'location', 'recaptcha', 'curriculum', 'notifications'].includes(section)
   ) {
     errors.section = 'Bagian pengaturan tidak valid.';
   }
@@ -203,6 +203,21 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
     else if (ac.length > 100) errors.active_curriculum = 'Nama kurikulum maksimal 100 karakter.';
     else updates.active_curriculum = ac;
   }
+  if (has(data, 'scan_sound_enabled')) {
+    updates.scan_sound_enabled = boolOr(data.scan_sound_enabled, true);
+  }
+  if (has(data, 'scan_voice_enabled')) {
+    updates.scan_voice_enabled = boolOr(data.scan_voice_enabled, true);
+  }
+  if (has(data, 'scan_notify_success')) {
+    updates.scan_notify_success = boolOr(data.scan_notify_success, true);
+  }
+  if (has(data, 'scan_notify_error')) {
+    updates.scan_notify_error = boolOr(data.scan_notify_error, true);
+  }
+  if (has(data, 'scan_notify_browser')) {
+    updates.scan_notify_browser = boolOr(data.scan_notify_browser, true);
+  }
 
   const nextLocEnabled = has(updates, 'picket_location_enabled')
     ? Boolean(updates.picket_location_enabled)
@@ -249,7 +264,9 @@ export async function updateSchoolSettingAction(ctx: Ctx): Promise<Response> {
             ? 'Pengaturan Cloudflare Turnstile berhasil diperbarui.'
             : section === 'curriculum'
               ? `Kurikulum aktif berhasil diubah menjadi ${String(updates.active_curriculum ?? setting.active_curriculum ?? 'Kurikulum Merdeka')}.`
-              : 'Pengaturan sekolah berhasil diperbarui.';
+              : section === 'notifications'
+                ? 'Pengaturan notifikasi scan QR berhasil diperbarui.'
+                : 'Pengaturan sekolah berhasil diperbarui.';
   return flashSuccess(ctx, message);
 }
 
@@ -393,6 +410,7 @@ export async function storeUserAction(ctx: Ctx): Promise<Response> {
     password_hash: await hashSecret(input.password),
     kiosk_pin_hash: input.kioskPin !== '' ? await hashSecret(input.kioskPin) : null,
     photo_path: photoUpdate.nextPath,
+    must_change_password: true,
     is_active: true,
     created_at: nowIso,
     updated_at: nowIso,
@@ -429,7 +447,10 @@ export async function updateUserAction(ctx: Ctx, userId: number): Promise<Respon
     photo_path: photoUpdate.nextPath,
     updated_at: NOW(),
   };
-  if (input.password !== '') payload.password_hash = await hashSecret(input.password);
+  if (input.password !== '') {
+    payload.password_hash = await hashSecret(input.password);
+    payload.must_change_password = true;
+  }
   if (input.kioskPin !== '') payload.kiosk_pin_hash = await hashSecret(input.kioskPin);
 
   const { error } = await ctx.db.from('users').update(payload).eq('id', target.id);
@@ -795,6 +816,7 @@ export async function createTeacherAccountAction(ctx: Ctx, teacherId: number): P
     teacher_id: teacherId,
     password_hash: await hashSecret(password),
     kiosk_pin_hash: kioskPin !== '' ? await hashSecret(kioskPin) : null,
+    must_change_password: true,
     is_active: Boolean(teacher.is_active),
     created_at: nowIso,
     updated_at: nowIso,
@@ -837,7 +859,11 @@ export async function resetTeacherPasswordAction(ctx: Ctx, teacherId: number): P
 
   const { error: updErr } = await ctx.db
     .from('users')
-    .update({ password_hash: await hashSecret(password), updated_at: NOW() })
+    .update({
+      password_hash: await hashSecret(password),
+      must_change_password: true,
+      updated_at: NOW(),
+    })
     .eq('id', account.id);
   if (updErr) throw new Error(updErr.message);
 

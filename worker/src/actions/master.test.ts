@@ -100,6 +100,7 @@ const adminUser: AuthUser = {
   additionalTasks: [],
   isWakaKurikulum: false,
   isStudentPicketToday: false,
+  mustChangePassword: false,
 };
 
 const piketUser: AuthUser = {

@@ -6,17 +6,46 @@ import {
   hasWakaTask,
   homePathForRole,
   homeroomClassIds,
+  HttpError,
   jsonResponse,
   loadTeacherAccess,
   pageResponse,
   redirectResponse,
   type Ctx,
 } from '../context';
-import { hashSecret, verifySecret } from '../crypto';
+import { hashSecret, sha256Hex, verifySecret } from '../crypto';
+import { saveTeacherEncryptedPassword } from '../export/logo';
 import { renderPath } from '../render';
 import { resolveEntityPhotoUrl } from '../serialize';
 import type { UserRow } from '../types';
 import { failure, rawText, readBody, text } from '../validate';
+import { flashSuccess } from './respond';
+
+interface KioskExitBucket {
+  count: number;
+  resetAt: number;
+}
+
+const kioskExitBuckets = new Map<string, KioskExitBucket>();
+
+function hitKioskExitLimit(key: string): number | null {
+  const now = Date.now();
+  if (kioskExitBuckets.size >= 2000) {
+    for (const [entryKey, bucket] of kioskExitBuckets) {
+      if (bucket.resetAt <= now) kioskExitBuckets.delete(entryKey);
+    }
+  }
+  let bucket = kioskExitBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 0, resetAt: now + 60_000 };
+    kioskExitBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  if (bucket.count > 5) {
+    return Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+  }
+  return null;
+}
 
 async function verifyTurnstileToken(
   secret: string,
@@ -126,13 +155,14 @@ export async function loginAction(ctx: Ctx): Promise<Response> {
     kiosk_pin_hash: user.kiosk_pin_hash,
     photoUrl: userPhotoUrl ?? teacherAccess.photoUrl ?? null,
     is_active: Boolean(user.is_active),
+    mustChangePassword: Boolean(user.must_change_password),
     homeroomClassIds: homerooms,
     additionalTasks: teacherAccess.additionalTasks,
     isWakaKurikulum: hasWakaTask(teacherAccess.additionalTasks),
     isStudentPicketToday: teacherAccess.isStudentPicketToday,
   };
 
-  const target = homePathForRole(user.role);
+  const target = user.must_change_password ? '/ganti-password' : homePathForRole(user.role);
   if (ctx.wantsInertia) {
     const page = await renderPath(ctx, target);
     return pageResponse(ctx, page);
@@ -150,6 +180,7 @@ export async function loginAction(ctx: Ctx): Promise<Response> {
         teacherId: ctx.user.teacher_id,
         photoUrl: ctx.user.photoUrl,
         isActive: ctx.user.is_active,
+        mustChangePassword: ctx.user.mustChangePassword,
         homeroomClassIds: ctx.user.homeroomClassIds,
         additionalTasks: ctx.user.additionalTasks,
         isWakaKurikulum: ctx.user.isWakaKurikulum,
@@ -192,6 +223,12 @@ export async function verifyKioskExitAction(ctx: Ctx): Promise<Response> {
   else if (credential.length > 100) errors.credential = 'Kredensial maksimal 100 karakter.';
   if (Object.keys(errors).length > 0) failure(errors);
 
+  const throttleKey = `kiosk-exit:${user.id}:${await sha256Hex(credential)}`;
+  const wait = hitKioskExitLimit(throttleKey);
+  if (wait !== null) {
+    throw new HttpError(429, `Terlalu banyak percobaan keluar Pemindai QR. Coba lagi dalam ${wait} detik.`);
+  }
+
   const { data: row, error } = await ctx.db
     .from('users')
     .select('password_hash, kiosk_pin_hash')
@@ -215,4 +252,69 @@ export async function verifyKioskExitAction(ctx: Ctx): Promise<Response> {
       .eq('id', user.id);
   }
   return jsonResponse(ctx, { ok: true }, 200);
+}
+
+/** POST /account/change-password & POST /api/account/change-password */
+export async function changePasswordAction(ctx: Ctx): Promise<Response> {
+  const user = ctx.user;
+  if (!user || !user.is_active) {
+    return jsonResponse(ctx, { ok: false, message: 'Sesi tidak ditemukan.' }, 401);
+  }
+
+  const { data } = await readBody(ctx);
+  const currentPassword = rawText(data, 'current_password');
+  const password = rawText(data, 'password');
+  const confirmation = rawText(data, 'password_confirmation');
+
+  const errors: Record<string, string> = {};
+  if (currentPassword === '') errors.current_password = 'Kata sandi saat ini wajib diisi.';
+  if (password === '') errors.password = 'Kata sandi baru wajib diisi.';
+  else if (password.length < 6) errors.password = 'Kata sandi minimal 6 karakter.';
+  else if (password.length > 100) errors.password = 'Kata sandi maksimal 100 karakter.';
+  if (confirmation === '') {
+    errors.password_confirmation = 'Konfirmasi kata sandi wajib diisi.';
+  } else if (confirmation !== password) {
+    errors.password_confirmation = 'Konfirmasi kata sandi tidak cocok.';
+  }
+  if (password !== '' && currentPassword === password) {
+    errors.password = 'Kata sandi baru harus berbeda dari kata sandi saat ini.';
+  }
+  if (Object.keys(errors).length > 0) failure(errors);
+
+  const { data: row, error } = await ctx.db
+    .from('users')
+    .select('password_hash, teacher_id')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const account = (row ?? null) as { password_hash?: string | null; teacher_id?: number | null } | null;
+  if (!account || !(await verifySecret(currentPassword, account.password_hash ?? null))) {
+    failure({ current_password: 'Kata sandi saat ini tidak sesuai.' });
+  }
+
+  const { error: updateError } = await ctx.db
+    .from('users')
+    .update({
+      password_hash: await hashSecret(password),
+      must_change_password: false,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', user.id);
+  if (updateError) throw new Error(updateError.message);
+
+  if (account.teacher_id) {
+    await saveTeacherEncryptedPassword(ctx, Number(account.teacher_id), password);
+  }
+
+  ctx.user = { ...user, mustChangePassword: false };
+  const target = homePathForRole(user.role);
+  if (ctx.wantsJson) {
+    ensureCsrfCookie(ctx);
+    return jsonResponse(ctx, {
+      ok: true,
+      message: 'Kata sandi berhasil diubah.',
+      redirectTo: target,
+    });
+  }
+  return flashSuccess(ctx, 'Kata sandi berhasil diubah.', target);
 }

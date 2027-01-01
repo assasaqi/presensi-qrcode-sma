@@ -22,6 +22,7 @@ import { DEFAULT_PAGE_SIZE, PageSizeSelect } from '../components/PageSizeSelect'
 import { PhotoUploadField } from '../components/PhotoUploadField';
 import { QrCodeImage } from '../components/QrCodeImage';
 import { RowActionMenu } from '../components/RowActionMenu';
+import { StatusSwitch } from '../components/ToggleSwitch';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { downloadQrCardImage } from '../services/qrCardCanvas';
 import { renderQrToDataUrl } from '../services/qrCodeRender';
@@ -860,9 +861,23 @@ export default function MasterDataPage() {
                         <td className="col-num-center">{s.gender}</td>
                         <td>{classMap.get(s.classId)?.name ?? '-'}</td>
                         <td>
-                          <span className="status-text" data-tone={s.isActive ? 'ok' : 'err'}>
-                            {s.isActive ? 'Aktif' : 'Nonaktif'}
-                          </span>
+                          <StatusSwitch
+                            checked={s.isActive}
+                            ariaLabel={`Status siswa ${s.name}: ${s.isActive ? 'Aktif' : 'Nonaktif'}`}
+                            title={s.isActive ? 'Aktif' : 'Nonaktif'}
+                            onChange={(next) => {
+                              if (next === s.isActive) return;
+                              setConfirmState({
+                                title: s.isActive ? 'Nonaktifkan Siswa' : 'Aktifkan Siswa',
+                                message: s.isActive
+                                  ? `Nonaktifkan ${s.name}? Siswa tidak dapat memindai QR dan akan dilewati pada Generate Alpa harian.`
+                                  : `Aktifkan kembali ${s.name} agar dapat melakukan presensi QR?`,
+                                confirmLabel: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                danger: s.isActive,
+                                onConfirm: () => void mutate('POST', `/students/${s.id}/toggle-active`, {}),
+                              });
+                            }}
+                          />
                         </td>
                         <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
                           <RowActionMenu
@@ -1045,9 +1060,24 @@ export default function MasterDataPage() {
                           )}
                         </td>
                         <td>
-                          <span className="status-text" data-tone={t.isActive ? 'ok' : 'err'}>
-                            {t.isActive ? 'Aktif' : 'Nonaktif'}
-                          </span>
+                          <StatusSwitch
+                            checked={t.isActive}
+                            disabled={isWakaOnly}
+                            ariaLabel={`Status guru ${t.name}: ${t.isActive ? 'Aktif' : 'Nonaktif'}`}
+                            title={t.isActive ? 'Aktif' : 'Nonaktif'}
+                            onChange={(next) => {
+                              if (next === t.isActive || isWakaOnly) return;
+                              setConfirmState({
+                                title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
+                                message: t.isActive
+                                  ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
+                                  : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
+                                confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                danger: t.isActive,
+                                onConfirm: () => void mutate('POST', `/teachers/${t.id}/toggle-active`, {}),
+                              });
+                            }}
+                          />
                         </td>
                         <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
                           <RowActionMenu

@@ -42,7 +42,7 @@ function scoreIndonesianVoice(voice: SpeechSynthesisVoice): number {
   return score;
 }
 
-function pickIndonesianVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+export function pickIndonesianVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
   let voices: SpeechSynthesisVoice[] = [];
   try {
     voices = synth.getVoices();
@@ -200,14 +200,6 @@ function friendlyContent(result: ScanEvaluation): { title: string; detail: strin
   }
 }
 
-function extractStudentClassPhrase(result: ScanEvaluation): string {
-  if (result.entityType !== 'student' || !result.entityRoleLabel) return '';
-  const match = /^siswa\s*[·\-]\s*(.+)$/i.exec(result.entityRoleLabel.trim());
-  const rawClass = match?.[1]?.trim() ?? '';
-  if (!rawClass) return '';
-  return /^kelas\b/i.test(rawClass) ? rawClass : `kelas ${rawClass}`;
-}
-
 function withIdentityInserted(title: string, spokenIdentity: string): string {
   if (!spokenIdentity) return title;
   if (title.startsWith('Maaf, ')) {
@@ -221,8 +213,7 @@ export function buildScanNotification(result: ScanEvaluation): ScanNotification 
   const title = ensurePeriod(content.title);
   const detail = content.detail ? ensurePeriod(content.detail) : '';
   const name = result.entityName?.trim() ?? '';
-  const classPhrase = extractStudentClassPhrase(result);
-  const spokenIdentity = [name, classPhrase].filter(Boolean).join(', ');
+  const spokenIdentity = name;
 
   let speech = '';
   if (result.code === 'NO_TEACHING_SCHEDULE') {

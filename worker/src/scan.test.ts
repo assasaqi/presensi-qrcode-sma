@@ -173,6 +173,7 @@ const ADMIN: AuthUser = {
   additionalTasks: [],
   isWakaKurikulum: false,
   isStudentPicketToday: false,
+  mustChangePassword: false,
 };
 
 const DEFAULT_RULES: Row[] = [

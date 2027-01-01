@@ -19,7 +19,7 @@ import {
   updateNotesAction,
   verifyLocationAction,
 } from './actions/attendance';
-import { loginAction, logoutAction, verifyKioskExitAction } from './actions/auth';
+import { changePasswordAction, loginAction, logoutAction, verifyKioskExitAction } from './actions/auth';
 import { carryOverPreviewAction, carryOverStoreAction } from './actions/carryOver';
 import { importExcelAction } from './actions/import';
 import {
@@ -229,6 +229,18 @@ app.use('*', async (c, next) => {
   if (!isRead && method !== 'OPTIONS') {
     verifyCsrf(ctx);
 
+    if (ctx.user?.mustChangePassword) {
+      const allowedWhileChangingPassword = new Set([
+        '/account/change-password',
+        '/api/account/change-password',
+        '/logout',
+        '/api/logout',
+      ]);
+      if (!allowedWhileChangingPassword.has(pathname)) {
+        throw new HttpError(403, 'Anda harus mengganti kata sandi terlebih dahulu.');
+      }
+    }
+
     if ((pathname === '/login' || pathname === '/api/login') && method === 'POST') {
       const wait = hitRateLimit(loginBuckets, clientIp(ctx.req), 15, 60_000);
       if (wait !== null) {
@@ -425,6 +437,9 @@ app.post('/api/logout', async (c) => {
 
 app.post('/kiosk/verify-exit', (c) => verifyKioskExitAction(c.get('ctx')));
 
+app.post('/account/change-password', (c) => changePasswordAction(c.get('ctx')));
+app.post('/api/account/change-password', (c) => changePasswordAction(c.get('ctx')));
+
 app.get('/api/attendance/today', (c) => todayAttendanceAction(c.get('ctx')));
 app.post('/api/attendance/scan', (c) => scanAction(c.get('ctx')));
 app.post('/api/location/verify', (c) => verifyLocationAction(c.get('ctx')));
@@ -483,6 +498,8 @@ app.get('/settings/operational', (c) => handlePage(c));
 app.get('/settings/subjects', (c) => handlePage(c));
 app.get('/settings/users', (c) => handlePage(c));
 app.get('/settings/security', (c) => handlePage(c));
+app.get('/settings/notifications', (c) => handlePage(c));
+app.get('/ganti-password', (c) => handlePage(c));
 app.get('/academic-years', (c) => handlePage(c));
 app.get('/attendance-rules', (c) => handlePage(c));
 

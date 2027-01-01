@@ -214,14 +214,14 @@ export default function PicketSchedulePage() {
   const yearLabel = activeAcademicYear
     ? `Tahun Ajaran ${activeAcademicYear.name} (${activeAcademicYear.semester === 'genap' ? 'Genap' : 'Ganjil'})`
     : '';
-  const printSubtitle = ['Jadwal Piket Mingguan', yearLabel].filter(Boolean).join(' · ');
+  const printSubtitle = ['Kegiatan Mingguan', yearLabel].filter(Boolean).join(' · ');
   const activeTeacherCount = teachers.filter((teacher) => teacher.isActive).length;
   const emptyLabel = search.trim() ? 'Tidak ada hari piket yang cocok.' : 'Belum ada hari operasional.';
 
   const requestDeleteDay = (group: DayGroupRow) => {
     setConfirmState({
-      title: 'Hapus Jadwal Piket',
-      message: `Hapus semua jadwal piket (${group.rows.length} guru) untuk hari ${group.dayLabel}?`,
+      title: 'Hapus Kegiatan',
+      message: `Hapus semua kegiatan (${group.rows.length} guru) untuk hari ${group.dayLabel}?`,
       confirmLabel: 'Hapus',
       danger: true,
       onConfirm: () => void mutate('DELETE', `/picket-schedules/day/${group.day}`),
@@ -230,24 +230,24 @@ export default function PicketSchedulePage() {
 
   return (
     <>
-      <Head title="Jadwal Piket" />
+      <Head title="Kegiatan" />
       <style>{`@page { size: A4 portrait; margin: 20mm; @top-left { content: none; } @top-center { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
           schoolSetting={schoolSetting}
-          title="Jadwal Piket Guru"
+          title="Kegiatan Guru"
           subtitle={printSubtitle}
         />
 
         <div className="page-header no-print">
           <div>
-            <h1 className="page-title">Jadwal Piket</h1>
+            <h1 className="page-title">Kegiatan</h1>
             <p className="page-subtitle">Atur pembagian guru piket pada setiap hari operasional</p>
           </div>
         </div>
 
-        <div className="page-header-actions schedule-page-actions no-print" role="region" aria-label="Aksi jadwal piket">
+        <div className="page-header-actions schedule-page-actions no-print" role="region" aria-label="Aksi kegiatan">
           <button type="button" className="btn btn-tonal btn-sm" onClick={() => window.print()}>
             <Printer size={16} className="icon-indigo" aria-hidden="true" />
             <span>Cetak</span>
@@ -260,9 +260,9 @@ export default function PicketSchedulePage() {
           )}
         </div>
 
-        <section className="panel-table picket-panel" aria-label="Jadwal piket guru mingguan">
+        <section className="panel-table picket-panel" aria-label="Kegiatan guru mingguan">
           <div className="panel-table-head no-print">
-            <h2 className="panel-table-title">Jadwal Piket Mingguan</h2>
+            <h2 className="panel-table-title">Kegiatan Mingguan</h2>
             <div className="panel-table-filters picket-head-filters" role="region" aria-label="Cari guru piket">
               <search className="field filter-search">
                 <label htmlFor="picket-search" className="visually-hidden">
@@ -284,7 +284,7 @@ export default function PicketSchedulePage() {
             className="table-wrapper"
             tabIndex={0}
             role="region"
-            aria-label="Tabel jadwal piket guru"
+            aria-label="Tabel kegiatan guru"
           >
             <table className="report-table picket-data-table">
               <thead>
@@ -375,7 +375,7 @@ export default function PicketSchedulePage() {
                               type="button"
                               className="btn btn-primary picket-day-add-btn"
                               aria-label={`Tambah guru piket hari ${group.dayLabel}`}
-                              title={`Tambah Jadwal Piket (${group.dayLabel})`}
+                              title={`Tambah Kegiatan (${group.dayLabel})`}
                               disabled={teachers.length === 0}
                               onClick={() => openDayModal(group)}
                             >
@@ -383,7 +383,7 @@ export default function PicketSchedulePage() {
                             </button>
                           ) : (
                             <RowActionMenu
-                              ariaLabel={`Aksi jadwal piket hari ${group.dayLabel}`}
+                              ariaLabel={`Aksi kegiatan hari ${group.dayLabel}`}
                               actions={[
                                 {
                                   key: 'edit',
@@ -429,8 +429,8 @@ export default function PicketSchedulePage() {
         onClose={() => setModalOpen(false)}
         title={
           modalDay !== null
-            ? `${modalHasExisting ? 'Edit' : 'Tambah'} Jadwal Piket — ${DAY_LABELS[modalDay] ?? ''}`
-            : 'Jadwal Piket'
+            ? `${modalHasExisting ? 'Edit' : 'Tambah'} Kegiatan — ${DAY_LABELS[modalDay] ?? ''}`
+            : 'Kegiatan'
         }
       >
         <form onSubmit={submitPicket}>
@@ -579,7 +579,7 @@ export default function PicketSchedulePage() {
         open={carryOverOpen}
         onClose={() => setCarryOverOpen(false)}
         type="picket_schedules"
-        typeLabel="Jadwal Piket"
+        typeLabel="Kegiatan"
         academicYears={academicYears}
         activeAcademicYear={activeAcademicYear}
       />

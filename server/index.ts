@@ -17,11 +17,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
 
+const DB_HOST = process.env.PGHOST || '127.0.0.1';
+const DB_LOOPBACK = DB_HOST === '127.0.0.1' || DB_HOST === 'localhost' || DB_HOST === '::1';
+
 const DB = {
-  host: process.env.PGHOST || '127.0.0.1',
+  host: DB_HOST,
   port: Number(process.env.PGPORT || 5432),
   user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || 'root',
+  password: process.env.PGPASSWORD ?? (DB_LOOPBACK ? 'root' : ''),
   database: process.env.PGDATABASE || 'presensiqr_sma',
 };
 
@@ -77,7 +80,6 @@ const server = serve(
   (info) => {
     console.log(`PresensiQR lokal berjalan di http://${HOST}:${info.port}`);
     console.log(`Database : postgresql://${DB.user}@${DB.host}:${DB.port}/${DB.database}`);
-    console.log(`Login    : username 50202062186002 / password GantiPasswordSegera!123 / PIN 482910`);
   },
 );
 

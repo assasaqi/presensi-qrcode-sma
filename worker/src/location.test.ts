@@ -38,6 +38,7 @@ const PIKET_USER: AuthUser = {
   additionalTasks: [],
   isWakaKurikulum: false,
   isStudentPicketToday: false,
+  mustChangePassword: false,
 };
 
 describe('location geofencing', () => {

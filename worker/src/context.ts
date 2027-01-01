@@ -232,7 +232,7 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
   const id = await sha256Hex(token);
   const { data, error } = await ctx.db
     .from('sessions')
-    .select('id, expires_at, users(id, name, username, role, teacher_id, kiosk_pin_hash, photo_path, updated_at, is_active)')
+    .select('id, expires_at, users(id, name, username, role, teacher_id, kiosk_pin_hash, photo_path, must_change_password, updated_at, is_active)')
     .eq('id', id)
     .maybeSingle();
   if (error || !data) return null;
@@ -254,7 +254,7 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
 
   const userRow = row as Pick<
     UserRow,
-    'id' | 'name' | 'username' | 'role' | 'teacher_id' | 'kiosk_pin_hash' | 'photo_path' | 'updated_at' | 'is_active'
+    'id' | 'name' | 'username' | 'role' | 'teacher_id' | 'kiosk_pin_hash' | 'photo_path' | 'must_change_password' | 'updated_at' | 'is_active'
   >;
   const teacherId = userRow.teacher_id ? Number(userRow.teacher_id) : null;
   const [homerooms, teacherAccess] = await Promise.all([
@@ -272,6 +272,7 @@ async function resolveUser(ctx: Ctx): Promise<AuthUser | null> {
     kiosk_pin_hash: userRow.kiosk_pin_hash,
     photoUrl: userPhotoUrl ?? teacherAccess.photoUrl ?? null,
     is_active: Boolean(userRow.is_active),
+    mustChangePassword: Boolean(userRow.must_change_password),
     homeroomClassIds: homerooms,
     additionalTasks: teacherAccess.additionalTasks,
     isWakaKurikulum: hasWakaTask(teacherAccess.additionalTasks),
