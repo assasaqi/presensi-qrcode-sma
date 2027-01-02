@@ -11,15 +11,8 @@ import {
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { EntityAvatar, resolveRecordDisplay } from '../components/EntityAvatar';
-import { SortableTh } from '../components/SortableTh';
 import { StatusTag } from '../components/StatusTag';
 import { Head, usePage } from '../lib/navigation';
-import {
-  ActivitySortKey,
-  ActivitySortState,
-  nextActivitySort,
-  sortActivityRecords,
-} from '../services/activitySort';
 import {
   AttendanceRecord,
   Classroom,
@@ -50,7 +43,6 @@ export default function DashboardPage() {
   const isWali = currentUser?.role === 'wali_kelas';
 
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<ActivitySortState>(null);
   const [mode, setMode] = useState<ActivityMode>(isWali ? 'student' : 'teacher');
 
   const teacherRecords = useMemo(
@@ -64,7 +56,6 @@ export default function DashboardPage() {
 
   const modeRecords = mode === 'teacher' ? teacherRecords : studentRecords;
   const isTeacherMode = mode === 'teacher';
-  const groupLabel = isTeacherMode ? 'Jabatan' : 'Kelas';
   const searchPlaceholder = isTeacherMode ? 'Cari nama guru...' : 'Cari nama siswa...';
 
   const stats = useMemo(() => {
@@ -168,34 +159,10 @@ export default function DashboardPage() {
     });
   }, [modeRecords, search, isTeacherMode, teacherMap, studentMap]);
 
-  const visibleRecords = useMemo(
-    () =>
-      sortActivityRecords(filteredRecords, sort, {
-        name: (rec) => {
-          const person = isTeacherMode
-            ? teacherMap.get(rec.attendableId)
-            : studentMap.get(rec.attendableId);
-          return person?.name ?? '';
-        },
-        group: (rec) => {
-          if (isTeacherMode) {
-            return teacherMap.get(rec.attendableId)?.position ?? '';
-          }
-          const student = studentMap.get(rec.attendableId);
-          return (student && classMap.get(student.classId)?.name) ?? '';
-        },
-      }),
-    [filteredRecords, sort, isTeacherMode, teacherMap, studentMap, classMap],
-  );
-
-  const toggleSort = (key: ActivitySortKey) =>
-    setSort((prev) => nextActivitySort(prev, key));
-
   const switchMode = (next: ActivityMode) => {
     if (next === mode) return;
     setMode(next);
     setSearch('');
-    setSort(null);
   };
 
   const emptyMessage = isTeacherMode
@@ -245,7 +212,7 @@ export default function DashboardPage() {
           ))}
         </div>
 
-        <section className="panel-table mobile-card-table" aria-label="Aktivitas Hari Ini">
+        <section className="panel-table" aria-label="Aktivitas Hari Ini">
           <div className="panel-table-head">
             <div>
               <h2 className="panel-table-title">Aktivitas Hari Ini</h2>
@@ -278,97 +245,40 @@ export default function DashboardPage() {
           </div>
 
           <div
-            className="table-wrapper"
-            tabIndex={0}
+            className="kiosk-feed"
             role="region"
-            aria-label={`Tabel aktivitas ${isTeacherMode ? 'guru' : 'siswa'} hari ini`}
+            aria-label={`Daftar aktivitas ${isTeacherMode ? 'guru' : 'siswa'} hari ini`}
           >
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                  <th scope="col" className="col-photo">Foto</th>
-                  <SortableTh label="Nama" sortKey="name" sort={sort} onToggle={toggleSort} className="col-name-wide" />
-                  <SortableTh label={groupLabel} sortKey="group" sort={sort} onToggle={toggleSort} />
-                  <SortableTh label="Masuk" sortKey="checkIn" sort={sort} onToggle={toggleSort} />
-                  <SortableTh label="Pulang" sortKey="checkOut" sort={sort} onToggle={toggleSort} />
-                  <SortableTh label="Status" sortKey="status" sort={sort} onToggle={toggleSort} />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRecords.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
-                      {emptyMessage}
-                    </td>
-                  </tr>
-                ) : (
-                  visibleRecords.map((rec, idx) => {
-                    const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
-                    return (
-                      <tr key={rec.id}>
-                        <td className="num">{idx + 1}</td>
-                        <td className="col-photo">
-                          <EntityAvatar photoUrl={display.photoUrl} name={display.name} />
-                        </td>
-                        <td className="col-name-wide">
-                          <div className="cell-two-lines" style={{ fontWeight: 600 }}>
-                            {display.name}
-                          </div>
-                          {rec.notes && <div className="cell-sub cell-two-lines">{rec.notes}</div>}
-                        </td>
-                        <td className="cell-wrap">
-                          <span className="cell-two-lines">{display.groupLabel}</span>
-                        </td>
-                        <td className="num">{rec.checkIn ?? '-'}</td>
-                        <td className="num">{rec.checkOut ?? '-'}</td>
-                        <td>
-                          <StatusTag status={rec.status} />
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div
-            className="mobile-record-list"
-            aria-label={`Daftar aktivitas ${isTeacherMode ? 'guru' : 'siswa'} hari ini versi mobile`}
-          >
-            {visibleRecords.length === 0 ? (
-              <div className="mobile-record-card">
-                <p className="cell-sub" style={{ margin: 0, textAlign: 'center' }}>
-                  {emptyMessage}
-                </p>
-              </div>
+            {filteredRecords.length === 0 ? (
+              <div className="kiosk-feed-empty">{emptyMessage}</div>
             ) : (
-              visibleRecords.map((rec) => {
+              filteredRecords.map((rec) => {
                 const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
                 return (
-                  <article className="mobile-record-card" key={`m-${rec.attendableType}-${rec.id}`}>
-                    <div className="mobile-record-head">
-                      <div className="mobile-record-person">
-                        <EntityAvatar photoUrl={display.photoUrl} name={display.name} size="sm" />
-                        <div style={{ minInlineSize: 0 }}>
-                          <p className="mobile-record-title">{display.name}</p>
-                          <p className="mobile-record-sub">{display.mobileSubLabel}</p>
+                  <article key={rec.id} className="kiosk-feed-item">
+                    <EntityAvatar photoUrl={display.photoUrl} name={display.name} />
+                    <div className="kiosk-feed-item-body">
+                      <div className="kiosk-feed-item-info">
+                        <span className="kiosk-feed-item-name" title={display.name}>
+                          {display.name}
+                        </span>
+                        <span className="kiosk-feed-item-meta" title={display.mobileSubLabel}>
+                          {display.mobileSubLabel}
+                        </span>
+                        {rec.notes && (
+                          <span className="kiosk-feed-item-note" title={rec.notes}>
+                            {rec.notes}
+                          </span>
+                        )}
+                      </div>
+                      <div className="kiosk-feed-item-side">
+                        <StatusTag status={rec.status} />
+                        <div className="kiosk-feed-item-times num">
+                          <span>Masuk: {rec.checkIn ?? '-'}</span>
+                          <span>Pulang: {rec.checkOut ?? '-'}</span>
                         </div>
                       </div>
-                      <StatusTag status={rec.status} />
                     </div>
-                    <dl className="mobile-record-meta">
-                      <div>
-                        <dt>Masuk</dt>
-                        <dd className="num">{rec.checkIn ?? '-'}</dd>
-                      </div>
-                      <div>
-                        <dt>Pulang</dt>
-                        <dd className="num">{rec.checkOut ?? '-'}</dd>
-                      </div>
-                    </dl>
-                    {rec.notes && <p className="cell-sub" style={{ margin: 0 }}>{rec.notes}</p>}
                   </article>
                 );
               })

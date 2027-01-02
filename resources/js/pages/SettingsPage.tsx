@@ -1,4 +1,19 @@
-import { CheckCircle, ImageSquare, MapPin, PencilSimple, Plus, Prohibit, ShieldCheck, Trash, UploadSimple } from '@phosphor-icons/react';
+import {
+  Bell,
+  BookOpen,
+  Buildings,
+  CheckCircle,
+  Clock,
+  ImageSquare,
+  MapPin,
+  PencilSimple,
+  Plus,
+  Prohibit,
+  ShieldCheck,
+  Trash,
+  UploadSimple,
+  User as UserIcon,
+} from '@phosphor-icons/react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
@@ -49,6 +64,19 @@ const TAB_ROUTES: Record<SettingsTab, string> = {
   security: '/settings/security',
   notifications: '/settings/notifications',
 };
+
+const SETTINGS_TABS: readonly {
+  id: SettingsTab;
+  label: string;
+  icon: typeof Buildings;
+}[] = [
+  { id: 'school', label: 'Profil Sekolah', icon: Buildings },
+  { id: 'operational', label: 'Operasional', icon: Clock },
+  { id: 'subjects', label: 'Mata Pelajaran', icon: BookOpen },
+  { id: 'users', label: 'Akun & PIN Pemindai QR', icon: UserIcon },
+  { id: 'security', label: 'Keamanan & Lokasi', icon: ShieldCheck },
+  { id: 'notifications', label: 'Notifikasi Scan QR', icon: Bell },
+];
 
 // Tahun Ajaran & Aturan Jam kini tergabung ke dalam tab Operasional.
 const normalizeTab = (raw: string | undefined): SettingsTab => {
@@ -584,60 +612,22 @@ export default function SettingsPage() {
           role="tablist"
           aria-label="Kategori Pengaturan"
         >
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'school'}
-            onClick={() => switchTab('school')}
-          >
-            Profil Sekolah
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'operational'}
-            onClick={() => switchTab('operational')}
-          >
-            Operasional
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'subjects'}
-            onClick={() => switchTab('subjects')}
-          >
-            Mata Pelajaran
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'users'}
-            onClick={() => switchTab('users')}
-          >
-            Akun &amp; PIN Pemindai QR
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'security'}
-            onClick={() => switchTab('security')}
-          >
-            Keamanan &amp; Lokasi
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'notifications'}
-            onClick={() => switchTab('notifications')}
-          >
-            Notifikasi Scan QR
-          </button>
+          {SETTINGS_TABS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                className="tab-btn"
+                aria-selected={tab === item.id}
+                onClick={() => switchTab(item.id)}
+              >
+                <Icon size={22} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {tab === 'school' && (

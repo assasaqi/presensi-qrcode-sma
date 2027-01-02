@@ -745,7 +745,7 @@ export default function KioskPage() {
             </div>
           </section>
 
-          <section className="panel-table kiosk-log-card mobile-card-table" aria-label="Riwayat Pemindaian Hari Ini">
+          <section className="panel-table kiosk-log-card" aria-label="Riwayat Pemindaian Hari Ini">
             <div className="panel-table-head">
               <div>
                 <h2 className="panel-table-title">Kehadiran Hari Ini</h2>
@@ -753,87 +753,37 @@ export default function KioskPage() {
               </div>
             </div>
 
-            <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel kehadiran hari ini">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" className="col-photo">Foto</th>
-                    <th scope="col" className="col-name-wide">Nama</th>
-                    <th scope="col">Peran</th>
-                    <th scope="col">Masuk</th>
-                    <th scope="col">Pulang</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {todayAttendances.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
-                        Belum ada pemindaian hari ini.
-                      </td>
-                    </tr>
-                  ) : (
-                    todayAttendances.map((rec, idx) => {
-                      const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
-                      return (
-                        <tr key={rec.id}>
-                          <td className="num">{idx + 1}</td>
-                          <td className="col-photo">
-                            <EntityAvatar photoUrl={display.photoUrl} name={display.name} />
-                          </td>
-                          <td className="col-name-wide">
-                            <div className="cell-two-lines" style={{ fontWeight: 600 }}>
-                              {display.name}
-                            </div>
-                            {display.className && <div className="cell-sub cell-two-lines">{display.className}</div>}
-                          </td>
-                          <td>{display.roleLabel}</td>
-                          <td className="num">{rec.checkIn ?? '-'}</td>
-                          <td className="num">{rec.checkOut ?? '-'}</td>
-                          <td>
-                            <StatusTag status={rec.status} />
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="mobile-record-list" aria-label="Riwayat pemindaian hari ini versi mobile">
+            <div className="kiosk-feed" role="region" aria-label="Daftar kehadiran hari ini">
               {todayAttendances.length === 0 ? (
-                <div className="mobile-record-card">
-                  <p className="cell-sub" style={{ margin: 0, textAlign: 'center' }}>
-                    Belum ada pemindaian hari ini.
-                  </p>
+                <div className="kiosk-feed-empty">
+                  Belum ada pemindaian hari ini.
                 </div>
               ) : (
                 todayAttendances.map((rec) => {
                   const display = resolveRecordDisplay(rec, teacherMap, studentMap, classMap);
+                  const isTeacher = rec.attendableType === 'teacher';
                   return (
-                    <article className="mobile-record-card" key={`km-${rec.id}`}>
-                      <div className="mobile-record-head">
-                        <div className="mobile-record-person">
-                          <EntityAvatar photoUrl={display.photoUrl} name={display.name} size="sm" />
-                          <div style={{ minInlineSize: 0 }}>
-                            <p className="mobile-record-title">{display.name}</p>
-                            <p className="mobile-record-sub">{display.mobileSubLabel}</p>
+                    <article key={rec.id} className="kiosk-feed-item">
+                      <EntityAvatar photoUrl={display.photoUrl} name={display.name} />
+                      <div className="kiosk-feed-item-body">
+                        <div className="kiosk-feed-item-info">
+                          <span className="kiosk-feed-item-name" title={display.name}>
+                            {display.name}
+                          </span>
+                          <span className="kiosk-feed-item-meta">
+                            {isTeacher
+                              ? 'Guru'
+                              : `Siswa${display.className ? ` · ${display.className}` : ''}`}
+                          </span>
+                        </div>
+                        <div className="kiosk-feed-item-side">
+                          <StatusTag status={rec.status} />
+                          <div className="kiosk-feed-item-times num">
+                            <span>Masuk: {rec.checkIn ?? '-'}</span>
+                            <span>Pulang: {rec.checkOut ?? '-'}</span>
                           </div>
                         </div>
-                        <StatusTag status={rec.status} />
                       </div>
-                      <dl className="mobile-record-meta">
-                        <div>
-                          <dt>Masuk</dt>
-                          <dd className="num">{rec.checkIn ?? '-'}</dd>
-                        </div>
-                        <div>
-                          <dt>Pulang</dt>
-                          <dd className="num">{rec.checkOut ?? '-'}</dd>
-                        </div>
-                      </dl>
                     </article>
                   );
                 })

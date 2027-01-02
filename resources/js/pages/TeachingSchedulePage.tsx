@@ -87,6 +87,9 @@ function formatSlots(slots: number[]): string {
   return slots.map((slot) => `Jam ke-${slot}`).join(', ');
 }
 
+const formatCurriculumLabel = (name: string): string =>
+  name.replace(/\s*\([A-Za-z0-9]{2,8}\)\s*$/g, '').trim() || name;
+
 function normalizeClass(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -740,6 +743,9 @@ export default function TeachingSchedulePage() {
                   </optgroup>
                 ))}
               </select>
+              {activeCurriculum && (
+                <span className="cell-sub">Kurikulum aktif: {formatCurriculumLabel(activeCurriculum)}</span>
+              )}
               {form.errors.mapel && <span className="error-msg">{form.errors.mapel}</span>}
             </div>
 
@@ -904,7 +910,7 @@ export default function TeachingSchedulePage() {
                 required
               >
                 {curriculumOptions.map((cur) => (
-                  <option key={cur} value={cur}>{cur}</option>
+                  <option key={cur} value={cur}>{formatCurriculumLabel(cur)}</option>
                 ))}
               </select>
               {autoForm.errors.curriculum && (

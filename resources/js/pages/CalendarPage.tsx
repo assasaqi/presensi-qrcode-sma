@@ -1,6 +1,4 @@
 import {
-  CalendarBlank,
-  CalendarDots,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -224,7 +222,7 @@ function formatDateRange(start: string, end?: string | null): string {
 }
 
 export default function CalendarPage() {
-  const { props } = usePage<CalendarPageProps>();
+  const { props, url } = usePage<CalendarPageProps>();
   const { mutate } = useAppNavigation();
   const {
     auth,
@@ -236,6 +234,9 @@ export default function CalendarPage() {
   } = props;
   const canManage = auth.user?.role === 'admin' || Boolean(auth.user?.isWakaKurikulum);
 
+  const queryString = url.includes('?') ? url.split('?')[1] : '';
+  const agendaFromUrl = new URLSearchParams(queryString).get('agenda') === '1';
+
   const todayParts = parseIsoDate(today) ?? (() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
@@ -244,7 +245,7 @@ export default function CalendarPage() {
   const [viewYear, setViewYear] = useState(todayParts.year);
   const [yearPageStart, setYearPageStart] = useState(todayParts.year - 5);
   const [activeMonth, setActiveMonth] = useState(todayParts.month);
-  const [agendaOpen, setAgendaOpen] = useState(Boolean(initialAgendaOpen));
+  const [agendaOpen, setAgendaOpen] = useState(Boolean(initialAgendaOpen || agendaFromUrl));
   const [agendaModalOpen, setAgendaModalOpen] = useState(false);
   const [editingAgenda, setEditingAgenda] = useState<AgendaRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AgendaRow | null>(null);
@@ -256,8 +257,8 @@ export default function CalendarPage() {
     });
 
   useEffect(() => {
-    setAgendaOpen(Boolean(initialAgendaOpen));
-  }, [initialAgendaOpen]);
+    setAgendaOpen(Boolean(initialAgendaOpen || agendaFromUrl));
+  }, [initialAgendaOpen, agendaFromUrl]);
 
   const agendaForm = useForm<{
     entryGroup: AgendaEntryGroup;
@@ -542,13 +543,19 @@ export default function CalendarPage() {
 
   return (
     <>
-      <Head title="Kalender" />
+      <Head title={agendaOpen ? 'Agenda' : 'Kalender'} />
 
       <div className="report-page calendar-page">
         <div className="page-header no-print">
           <div>
-            <h1 className="page-title">Kalender</h1>
-            <p className="page-subtitle">Kalender tahunan, agenda kegiatan sekolah, dan hari libur</p>
+            <h1 className="page-title">{agendaOpen ? 'Agenda' : 'Kalender'}</h1>
+            <p className="page-subtitle">
+              {agendaOpen
+                ? 'Daftar agenda kalender pendidikan sekolah dan hari libur'
+                : canManage
+                  ? 'Kelola kalender pendidikan sekolah dan penanda hari libur'
+                  : 'Kalender tahunan dan daftar hari libur sekolah berjalan'}
+            </p>
           </div>
         </div>
 
@@ -592,30 +599,8 @@ export default function CalendarPage() {
                   style={{ anchorName } as React.CSSProperties}
                   {...({ popoverTarget: popoverId, popoverTargetAction: 'toggle' } as Record<string, string>)}
                 >
-                  <CalendarBlank size={16} weight="duotone" className="calendar-year-icon" aria-hidden="true" />
                   <span className="num">{viewYear}</span>
                   <CaretDown size={14} weight="bold" className="calendar-year-caret" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm calendar-page-agenda-btn${agendaOpen ? ' is-active' : ''}`}
-                  aria-pressed={agendaOpen}
-                  aria-label={agendaOpen ? 'Tampilkan kalender tahunan' : 'Tampilkan daftar agenda dan hari libur'}
-                  title={agendaOpen ? 'Kembali ke tampilan Kalender' : 'Buka daftar Agenda & Hari Libur'}
-                  onClick={() => setAgendaOpen((open) => !open)}
-                >
-                  {agendaOpen ? (
-                    <>
-                      <CalendarBlank size={16} aria-hidden="true" />
-                      <span>Kalender</span>
-                    </>
-                  ) : (
-                    <>
-                      <CalendarDots size={16} aria-hidden="true" />
-                      <span>Agenda</span>
-                      <span className="calendar-agenda-badge num">{yearHolidays.length + yearEvents.length}</span>
-                    </>
-                  )}
                 </button>
                 <div className="cell-sub num calendar-toolbar-meta">
                   {yearHolidays.length} hari libur &middot; {yearEvents.length} agenda

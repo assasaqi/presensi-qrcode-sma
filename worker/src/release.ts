@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.12.0',
-  releasedAt: '1 Januari 2027',
+  version: '2.13.0',
+  releasedAt: '2 Januari 2027',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Pengaturan Notifikasi Scan QR di /settings/notifications dengan 5 saklar tersimpan otomatis, suara panggilan nama & status kehadiran, dan notifikasi desktop browser',
-    'Saklar switch baru untuk pengaturan serta status Data Siswa, Data Guru, Akun Pengguna, Tahun Ajaran, dan Kurikulum, plus wajib ganti kata sandi saat login pertama',
-    'Peningkatan keamanan kredensial, throttle keluar kiosk, dan perubahan label Jadwal Piket menjadi Kegiatan',
+    'Tampilan daftar Kehadiran & Aktivitas Hari Ini satu baris seragam (.kiosk-feed) di Pemindai QR dan Dashboard lengkap untuk desktop, tablet 2 kolom, dan mobile',
+    'Submenu Kalender dan Agenda pada sidebar dengan judul dinamis, tombol aksi halaman & tab Pengaturan bergaya ikon besar di atas label, serta penyederhanaan tombol tahun',
+    'Dropdown filter toolbar proporsional, perapian label kurikulum SMA, dan pembersihan log startup server lokal',
   ],
 } as const;
 

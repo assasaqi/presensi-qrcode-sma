@@ -79,7 +79,6 @@ const server = serve(
   },
   (info) => {
     console.log(`PresensiQR lokal berjalan di http://${HOST}:${info.port}`);
-    console.log(`Database : postgresql://${DB.user}@${DB.host}:${DB.port}/${DB.database}`);
   },
 );
 

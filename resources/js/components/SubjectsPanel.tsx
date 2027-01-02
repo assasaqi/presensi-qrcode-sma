@@ -23,6 +23,9 @@ export const SUBJECT_GROUP_OPTIONS = [
 
 export const SUBJECT_MAJOR_OPTIONS = ['Semua', 'UMUM', 'IPA', 'IPS', 'Bahasa'] as const;
 
+const formatCurriculumLabel = (name: string): string =>
+  name.replace(/\s*\([A-Za-z0-9]{2,8}\)\s*$/g, '').trim() || name;
+
 type SubjectSortKey = 'name' | 'groupName' | 'major' | 'jjm';
 
 function isLegacyK13Curriculum(value: string): boolean {
@@ -191,7 +194,7 @@ export function SubjectsPanel({
   const isSelectedActive = selectedCurriculum === resolvedActiveCurriculum;
   const todayIso = getTodayIso();
   const subjectsPrintSubtitle = [
-    selectedCurriculum,
+    formatCurriculumLabel(selectedCurriculum),
     `${filteredSubjects.length} mata pelajaran · Total ${totalSubjectJjm} JP`,
   ].join(' · ');
 
@@ -273,7 +276,7 @@ export function SubjectsPanel({
               >
                 {curriculumOptions.map((cur) => (
                   <option key={cur} value={cur}>
-                    {cur}
+                    {formatCurriculumLabel(cur)}
                   </option>
                 ))}
               </select>
@@ -450,7 +453,7 @@ export function SubjectsPanel({
               >
                 {curriculumOptions.map((cur) => (
                   <option key={cur} value={cur}>
-                    {cur}
+                    {formatCurriculumLabel(cur)}
                   </option>
                 ))}
               </select>
