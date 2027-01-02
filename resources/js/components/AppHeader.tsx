@@ -290,7 +290,7 @@ function useNavModel() {
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
       visible: isManager || isWakaKurikulum || isKepalaMadrasah,
-      section: isAdmin || isWakaKurikulum ? 'Data Master' : 'Manajemen',
+      section: 'Data Master',
       children: masterSubItems,
     },
     {
@@ -306,13 +306,11 @@ function useNavModel() {
         currentUser.role === 'wali_kelas' ||
         isWakaKurikulum,
       section:
-        isAdmin
+        isAdmin || isKepalaMadrasah || isWakaKurikulum
           ? 'Sistem'
-          : isKepalaMadrasah || isWakaKurikulum
-            ? 'Manajemen'
-            : currentUser.role === 'wali_kelas'
-              ? 'Perwalian'
-              : 'Menu Utama',
+          : currentUser.role === 'wali_kelas'
+            ? 'Perwalian'
+            : 'Menu Utama',
       children: calendarSubItems,
     },
     {

@@ -10,9 +10,11 @@ import {
   Plus,
   Prohibit,
   ShieldCheck,
+  SpeakerHigh,
   Trash,
   UploadSimple,
   User as UserIcon,
+  WarningCircle,
 } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
@@ -24,7 +26,9 @@ import { StatusSwitch, ToggleField } from '../components/ToggleSwitch';
 import { Head, useAppForm as useForm, useAppNavigation, usePage } from '../lib/navigation';
 import { requestCurrentPosition } from '../services/geolocation';
 import { compressSchoolLogo } from '../services/imageCompression';
-import { AcademicYear, AttendanceRule, Role, SharedPageProps, Subject, Teacher, User } from '../types/attendance';
+import { playScanSound, unlockScanAudio } from '../services/sound';
+import { buildScanNotification, speakScanFeedback, unlockScanSpeech } from '../services/speech';
+import { AcademicYear, AttendanceRule, Role, ScanEvaluation, SharedPageProps, Subject, Teacher, User } from '../types/attendance';
 
 type SettingsTab = 'school' | 'operational' | 'subjects' | 'users' | 'security' | 'notifications';
 type LegacySettingsTab = 'academic-years' | 'rules' | 'holidays';
@@ -45,6 +49,96 @@ interface ConfirmState {
   danger?: boolean;
   onConfirm: () => void;
 }
+
+interface ScanNotificationExample {
+  id: string;
+  title: string;
+  tone: 'ok' | 'warn' | 'err';
+  beepLabel: string;
+  description: string;
+  sample: ScanEvaluation;
+}
+
+const SCAN_NOTIFICATION_EXAMPLES: readonly ScanNotificationExample[] = [
+  {
+    id: 'check-in-success',
+    title: 'Presensi Masuk Berhasil',
+    tone: 'ok',
+    beepLabel: 'Nada berhasil',
+    description: 'Kartu QR siswa atau guru dipindai saat datang tepat waktu.',
+    sample: {
+      ok: true,
+      httpStatus: 200,
+      code: 'CHECK_IN_SUCCESS',
+      tone: 'ok',
+      headline: 'Presensi masuk berhasil',
+      message: 'Tercatat hadir tepat waktu.',
+      actionType: 'check_in',
+      status: 'hadir',
+      scanTime: '07:02:15',
+      entityName: 'Ahmad Pratama',
+      entityRoleLabel: 'Siswa · X-A',
+      entityType: 'student',
+    },
+  },
+  {
+    id: 'check-in-late',
+    title: 'Presensi Masuk Terlambat',
+    tone: 'warn',
+    beepLabel: 'Nada peringatan',
+    description: 'Kartu QR dipindai setelah batas waktu toleransi keterlambatan.',
+    sample: {
+      ok: true,
+      httpStatus: 200,
+      code: 'CHECK_IN_SUCCESS',
+      tone: 'warn',
+      headline: 'Presensi masuk terlambat',
+      message: 'Melewati batas toleransi keterlambatan.',
+      actionType: 'check_in',
+      status: 'terlambat',
+      scanTime: '07:24:10',
+      entityName: 'Ahmad Pratama',
+      entityRoleLabel: 'Siswa · X-A',
+      entityType: 'student',
+    },
+  },
+  {
+    id: 'check-out-success',
+    title: 'Presensi Pulang Berhasil',
+    tone: 'ok',
+    beepLabel: 'Nada berhasil',
+    description: 'Kartu QR siswa atau guru dipindai saat jam pulang.',
+    sample: {
+      ok: true,
+      httpStatus: 200,
+      code: 'CHECK_OUT_SUCCESS',
+      tone: 'ok',
+      headline: 'Presensi pulang berhasil',
+      message: 'Presensi pulang telah tercatat.',
+      actionType: 'check_out',
+      status: 'hadir',
+      scanTime: '13:35:08',
+      entityName: 'Dra. Siti Aminah, S.Pd.',
+      entityRoleLabel: 'Guru',
+      entityType: 'teacher',
+    },
+  },
+  {
+    id: 'scan-error',
+    title: 'Scan Gagal',
+    tone: 'err',
+    beepLabel: 'Nada gagal',
+    description: 'Kartu QR tidak terdaftar atau hasil pemindaian ditolak sistem.',
+    sample: {
+      ok: false,
+      httpStatus: 422,
+      code: 'INVALID_TOKEN',
+      tone: 'err',
+      headline: 'QR tidak dikenali',
+      message: 'Kartu QR tidak terdaftar di data sekolah.',
+    },
+  },
+];
 
 const WEEKDAYS = [
   { id: 1, label: 'Senin' },
@@ -142,6 +236,7 @@ export default function SettingsPage() {
     scan_notify_error: schoolSetting?.scanNotifyError !== false,
     scan_notify_browser: schoolSetting?.scanNotifyBrowser !== false,
   });
+  const [notificationHint, setNotificationHint] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const settingsTablistRef = useRef<HTMLDivElement>(null);
   const ruleSavedRef = useRef(false);
@@ -290,6 +385,7 @@ export default function SettingsPage() {
   ) => {
     const previous = notificationSettings[key];
     setNotificationSettings((prev) => ({ ...prev, [key]: value }));
+    setNotificationHint(null);
     void mutate(
       'PUT',
       '/settings/school',
@@ -303,6 +399,42 @@ export default function SettingsPage() {
         },
       },
     );
+  };
+
+  const handleShowNotificationPreview = async (example: ScanNotificationExample) => {
+    setNotificationHint(null);
+
+    if (example.sample.ok && !notificationSettings.scan_notify_success) {
+      setNotificationHint('Catatan: saklar "Berikan notifikasi saat scan berhasil" sedang nonaktif.');
+    } else if (!example.sample.ok && !notificationSettings.scan_notify_error) {
+      setNotificationHint('Catatan: saklar "Berikan notifikasi saat scan gagal atau ditolak" sedang nonaktif.');
+    }
+
+    if (notificationSettings.scan_sound_enabled) {
+      unlockScanAudio();
+      playScanSound(example.tone, false);
+    }
+    if (notificationSettings.scan_voice_enabled) {
+      unlockScanSpeech();
+      speakScanFeedback(example.sample, false);
+    }
+
+    if (notificationSettings.scan_notify_browser && typeof window !== 'undefined' && 'Notification' in window) {
+      try {
+        let permission = Notification.permission;
+        if (permission === 'default') {
+          permission = await Notification.requestPermission();
+        }
+        if (permission === 'granted') {
+          const built = buildScanNotification(example.sample);
+          new Notification(built.title, { body: built.detail });
+        } else if (permission === 'denied') {
+          setNotificationHint('Izin notifikasi desktop browser ditolak. Aktifkan izin di pengaturan situs browser.');
+        }
+      } catch {
+        // Abaikan jika browser tidak mengizinkan Notification API di konteks ini
+      }
+    }
   };
 
   const yearForm = useForm({
@@ -1244,9 +1376,10 @@ export default function SettingsPage() {
         )}
 
         {tab === 'notifications' && (
-          <div className="grid-2 settings-security-grid">
+          <div className="grid-2 settings-security-grid settings-notification-grid">
             <section className="panel" aria-label="Pengaturan Notifikasi Scan QR">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                <Bell size={20} className="icon-indigo" aria-hidden="true" />
                 <h2 className="panel-title panel-title-tight">Notifikasi Scan QR</h2>
               </div>
               <div className="cell-sub" style={{ marginBottom: '1rem' }}>
@@ -1288,19 +1421,60 @@ export default function SettingsPage() {
               </div>
             </section>
 
-            <section className="panel" aria-label="Contoh Notifikasi Scan">
-              <h2 className="panel-title panel-title-tight">Contoh Notifikasi</h2>
-              <div className="cell-sub" style={{ marginTop: '0.25rem', marginBottom: '1rem' }}>
-                Pratinjau singkat tampilan notifikasi saat pemindaian QR.
+            <section className="panel scan-example-panel" aria-label="Contoh Notifikasi Scan">
+              <div className="scan-example-heading">
+                <div>
+                  <h2 className="panel-title panel-title-tight">Contoh Notifikasi</h2>
+                  <div className="cell-sub">
+                    Klik <strong>Munculkan</strong> untuk menguji bunyi beep, suara panggilan, dan notifikasi browser.
+                  </div>
+                </div>
+                <SpeakerHigh size={20} className="icon-indigo" aria-hidden="true" />
               </div>
-              <div className="settings-notify-preview">
-                <span className="settings-notify-preview-title">Scan Gagal</span>
-                <span className="settings-notify-preview-body">
-                  Kartu QR tidak terdaftar di data madrasah.
-                </span>
-                <span className="settings-notify-preview-example">
-                  Suara: “Presensi masuk berhasil, Ahmad Pratama.”
-                </span>
+
+              {notificationHint && (
+                <div className="cell-sub scan-example-hint" role="status">
+                  {notificationHint}
+                </div>
+              )}
+
+              <div className="scan-example-list">
+                {SCAN_NOTIFICATION_EXAMPLES.map((example) => {
+                  const notification = buildScanNotification(example.sample);
+                  const ExampleIcon =
+                    example.tone === 'err' ? WarningCircle : example.tone === 'warn' ? Clock : CheckCircle;
+                  return (
+                    <article
+                      key={example.id}
+                      className="scan-example-card"
+                      data-tone={example.tone}
+                    >
+                      <div className="scan-example-top">
+                        <span className="scan-example-title">
+                          <ExampleIcon size={18} weight="fill" aria-hidden="true" />
+                          <span>{example.title}</span>
+                        </span>
+                        <span className="scan-example-badge">{example.beepLabel}</span>
+                      </div>
+                      <div className="scan-example-desc">{example.description}</div>
+                      <div className="scan-example-speech">
+                        <span className="scan-example-speech-label">Suara panggilan</span>
+                        <span>&ldquo;{notification.speech}&rdquo;</span>
+                      </div>
+                      <div className="scan-example-actions">
+                        <button
+                          type="button"
+                          className="btn btn-tonal btn-sm"
+                          onClick={() => void handleShowNotificationPreview(example)}
+                          aria-label={`Munculkan notifikasi ${example.title}`}
+                        >
+                          <Bell size={16} aria-hidden="true" />
+                          <span>Munculkan</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </section>
           </div>
