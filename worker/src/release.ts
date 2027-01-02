@@ -2,14 +2,14 @@ import { getCookie } from './context';
 import type { AuthUser } from './types';
 
 export const APP_RELEASE = {
-  version: '2.13.0',
+  version: '2.14.0',
   releasedAt: '2 Januari 2027',
   title: 'Pembaruan Tersedia',
   summary: '',
   features: [
-    'Tampilan daftar Kehadiran & Aktivitas Hari Ini satu baris seragam (.kiosk-feed) di Pemindai QR dan Dashboard lengkap untuk desktop, tablet 2 kolom, dan mobile',
-    'Submenu Kalender dan Agenda pada sidebar dengan judul dinamis, tombol aksi halaman & tab Pengaturan bergaya ikon besar di atas label, serta penyederhanaan tombol tahun',
-    'Dropdown filter toolbar proporsional, perapian label kurikulum SMA, dan pembersihan log startup server lokal',
+    'Sidebar desktop lebih ringkas tanpa pemisah berlebih, logo ikon mobile murni, tombol Menu di topbar, dan bottom navigation berlabel ringkas (Beranda, Pindai, Kalender, Setelan)',
+    'Judul & subjudul halaman rata kiri 1 baris di mobile/tablet, status bar /kiosk rata kiri di mobile/tablet, tombol tahun & legenda kalender 3 kolom di mobile, serta tombol Upload/Hapus logo polos',
+    'Grid 3 kolom mobile untuk tab Pengaturan & aksi Jadwal Mengajar, tombol Unduh Kartu QR tunggal, dan standarisasi proporsi kolom tabel di seluruh halaman',
   ],
 } as const;
 

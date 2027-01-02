@@ -333,12 +333,12 @@ export default function GuruPage() {
               <table className="report-table">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" style={{ inlineSize: '9rem' }}>Tanggal</th>
-                    <th scope="col" style={{ inlineSize: '6rem' }}>Masuk</th>
-                    <th scope="col" style={{ inlineSize: '6rem' }}>Pulang</th>
-                    <th scope="col" style={{ inlineSize: '8rem' }}>Status</th>
-                    <th scope="col" style={{ minInlineSize: '12rem' }}>Keterangan</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                    <th scope="col">Tanggal</th>
+                    <th scope="col">Masuk</th>
+                    <th scope="col">Pulang</th>
+                    <th scope="col" style={{ inlineSize: '4.5rem' }}>Status</th>
+                    <th scope="col" style={{ minInlineSize: '9rem' }}>Keterangan</th>
                   </tr>
                 </thead>
                 <tbody>

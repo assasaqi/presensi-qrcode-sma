@@ -162,14 +162,15 @@ const TAB_ROUTES: Record<SettingsTab, string> = {
 const SETTINGS_TABS: readonly {
   id: SettingsTab;
   label: string;
+  fullLabel: string;
   icon: typeof Buildings;
 }[] = [
-  { id: 'school', label: 'Profil Sekolah', icon: Buildings },
-  { id: 'operational', label: 'Operasional', icon: Clock },
-  { id: 'subjects', label: 'Mata Pelajaran', icon: BookOpen },
-  { id: 'users', label: 'Akun & PIN Pemindai QR', icon: UserIcon },
-  { id: 'security', label: 'Keamanan & Lokasi', icon: ShieldCheck },
-  { id: 'notifications', label: 'Notifikasi Scan QR', icon: Bell },
+  { id: 'school', label: 'Profil', fullLabel: 'Profil Sekolah', icon: Buildings },
+  { id: 'operational', label: 'Operasional', fullLabel: 'Operasional', icon: Clock },
+  { id: 'subjects', label: 'Mapel', fullLabel: 'Mata Pelajaran', icon: BookOpen },
+  { id: 'users', label: 'Akun & PIN', fullLabel: 'Akun & PIN Pemindai QR', icon: UserIcon },
+  { id: 'security', label: 'Keamanan', fullLabel: 'Keamanan & Lokasi', icon: ShieldCheck },
+  { id: 'notifications', label: 'Notifikasi', fullLabel: 'Notifikasi Scan QR', icon: Bell },
 ];
 
 // Tahun Ajaran & Aturan Jam kini tergabung ke dalam tab Operasional.
@@ -753,6 +754,8 @@ export default function SettingsPage() {
                 role="tab"
                 className="tab-btn"
                 aria-selected={tab === item.id}
+                aria-label={item.fullLabel}
+                title={item.fullLabel}
                 onClick={() => switchTab(item.id)}
               >
                 <Icon size={22} aria-hidden="true" />
@@ -922,12 +925,12 @@ export default function SettingsPage() {
                 <table className="settings-ops-table">
                   <thead>
                     <tr>
-                      <th scope="col" style={{ inlineSize: '2.5rem' }}>No</th>
+                      <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
                       <th scope="col">Tahun Ajaran</th>
                       <th scope="col">Semester</th>
                       <th scope="col">Periode</th>
-                      <th scope="col">Status</th>
-                      <th scope="col" style={{ textAlign: 'right' }}>Aksi</th>
+                      <th scope="col" style={{ inlineSize: '4.5rem' }}>Status</th>
+                      <th scope="col" className="col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1003,14 +1006,14 @@ export default function SettingsPage() {
                 <table className="settings-ops-table">
                   <thead>
                     <tr>
-                      <th scope="col" style={{ inlineSize: '2.5rem' }}>No</th>
+                      <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
                       <th scope="col">Sasaran</th>
                       <th scope="col">Berlaku Pada</th>
                       <th scope="col">Masuk</th>
                       <th scope="col">Toleransi</th>
                       <th scope="col">Batas Masuk</th>
                       <th scope="col">Mulai Pulang</th>
-                      <th scope="col" style={{ textAlign: 'right' }}>Aksi</th>
+                      <th scope="col" className="col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1098,14 +1101,14 @@ export default function SettingsPage() {
               <table className="settings-users-table">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ inlineSize: '2.5rem' }}>No</th>
-                    <th scope="col" className="col-photo">Foto</th>
-                    <th scope="col" className="col-name-wide">Nama</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                    <th scope="col" className="col-photo col-num-center" style={{ inlineSize: '3.5rem' }}>Foto</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '8rem' }}>Nama</th>
                     <th scope="col">Nama Pengguna</th>
                     <th scope="col">Peran</th>
                     <th scope="col">PIN Pemindai QR</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Aksi</th>
+                    <th scope="col" style={{ inlineSize: '4.5rem' }}>Status</th>
+                    <th scope="col" className="col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>

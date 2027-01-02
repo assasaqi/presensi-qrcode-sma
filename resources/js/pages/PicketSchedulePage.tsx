@@ -289,29 +289,29 @@ export default function PicketSchedulePage() {
             <table className="report-table picket-data-table">
               <thead>
                 <tr>
-                  <th scope="col" style={{ inlineSize: '3.25rem', textAlign: 'center' }}>
+                  <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>
                     No
                   </th>
-                  <th scope="col" style={{ inlineSize: '5rem' }}>
+                  <th scope="col">
                     Hari
                   </th>
-                  <th scope="col" style={{ inlineSize: '5.75rem' }}>
+                  <th scope="col">
                     Jam Masuk
                   </th>
-                  <th scope="col" style={{ inlineSize: '5.75rem' }}>
+                  <th scope="col">
                     Jam Pulang
                   </th>
-                  <th scope="col" className="col-nama-guru col-name-wide" style={{ inlineSize: '16rem' }}>
+                  <th scope="col" className="col-nama-guru col-name-wide" style={{ minInlineSize: '12rem' }}>
                     Nama Guru
                   </th>
-                  <th scope="col" className="col-kegiatan" style={{ inlineSize: '13rem' }}>
+                  <th scope="col" className="col-kegiatan" style={{ minInlineSize: '10rem' }}>
                     Kegiatan
                   </th>
                   {canManage && (
                     <th
                       scope="col"
-                      className="col-aksi no-print"
-                      style={{ inlineSize: '10rem', textAlign: 'right' }}
+                      className="col-aksi no-print col-num-right"
+                      style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}
                     >
                       Aksi
                     </th>

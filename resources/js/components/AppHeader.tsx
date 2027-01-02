@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react';
 import { Fragment, useEffect, useState } from 'react';
 import brandLogoHorizontal from '../../images/logo-presensiqr-horizontal.webp';
+import brandLogoIcon from '../../images/logo-presensiqr-icon.png';
 import { Link, useAppNavigation, usePage } from '../lib/navigation';
 import { SharedPageProps } from '../types/attendance';
 
@@ -307,7 +308,7 @@ function useNavModel() {
         isWakaKurikulum,
       section:
         isAdmin || isKepalaMadrasah || isWakaKurikulum
-          ? 'Sistem'
+          ? 'Jadwal & Agenda'
           : currentUser.role === 'wali_kelas'
             ? 'Perwalian'
             : 'Menu Utama',
@@ -477,42 +478,37 @@ export function AppMobileNav() {
   const { props } = usePage<SharedPageProps>();
   const currentUser = props.auth.user;
   const { navItems, currentPath, activeTarget } = useNavModel();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => {
-    const pop = document.getElementById('mobile-nav-popover');
-    if (!pop) return;
-    const handleToggle = (event: Event) => {
-      const state = (event as Event & { newState?: string }).newState;
-      setMenuOpen(state === 'open');
-    };
-    pop.addEventListener('toggle', handleToggle);
-    return () => pop.removeEventListener('toggle', handleToggle);
-  }, [currentUser]);
 
   if (!currentUser) return null;
+
+  const isAdmin = currentUser.role === 'admin';
+  const isKepalaMadrasah = currentUser.role === 'kepala_madrasah';
+  const isWakaKurikulum = Boolean(currentUser.isWakaKurikulum) && !isAdmin;
 
   const items = [
     {
       id: 'dashboard',
       href: '/dashboard',
-      label: 'Dashboard',
+      label: 'Beranda',
+      fullLabel: 'Dashboard',
       icon: <ChartBar size={22} className="icon-blue" aria-hidden="true" />,
-      visible: currentUser.role !== 'guru' && currentUser.role !== 'kepala_madrasah',
+      visible: currentUser.role !== 'guru' && !isKepalaMadrasah,
       isActive: () => currentPath === '/dashboard' || currentPath.startsWith('/dashboard/'),
     },
     {
       id: 'reports-kepala',
       href: '/reports/daily?target=teacher',
       label: 'Riwayat',
+      fullLabel: 'Riwayat',
       icon: <FileText size={22} className="icon-green" aria-hidden="true" />,
-      visible: currentUser.role === 'kepala_madrasah',
+      visible: isKepalaMadrasah,
       isActive: () => currentPath.startsWith('/reports'),
     },
     {
       id: 'guru',
       href: '/guru',
-      label: 'Presensi Saya',
+      label: 'Presensi',
+      fullLabel: 'Presensi Saya',
       icon: <ChalkboardTeacher size={22} className="icon-teal" aria-hidden="true" />,
       visible: currentUser.role === 'guru',
       isActive: () => currentPath.startsWith('/guru'),
@@ -520,13 +516,40 @@ export function AppMobileNav() {
     {
       id: 'kiosk',
       href: '/kiosk',
-      label: 'Pemindai QR',
+      label: 'Pindai',
+      fullLabel: 'Pemindai QR',
       icon: <QrCode size={22} className="icon-violet" aria-hidden="true" />,
       visible:
-        currentUser.role === 'admin' ||
+        isAdmin ||
         currentUser.role === 'piket' ||
         Boolean(currentUser.isStudentPicketToday),
       isActive: () => currentPath.startsWith('/kiosk'),
+    },
+    {
+      id: 'calendar',
+      href: '/calendar',
+      label: 'Kalender',
+      fullLabel: 'Kalender',
+      icon: <CalendarBlank size={22} className="icon-teal" aria-hidden="true" />,
+      visible:
+        isAdmin ||
+        isKepalaMadrasah ||
+        currentUser.role === 'guru' ||
+        currentUser.role === 'wali_kelas' ||
+        isWakaKurikulum,
+      isActive: () => currentPath.startsWith('/calendar') || currentPath.startsWith('/holidays'),
+    },
+    {
+      id: 'settings',
+      href: '/settings/school',
+      label: 'Setelan',
+      fullLabel: 'Pengaturan',
+      icon: <GearSix size={22} className="icon-indigo" aria-hidden="true" />,
+      visible: isAdmin,
+      isActive: () =>
+        currentPath.startsWith('/settings') ||
+        currentPath.startsWith('/attendance-rules') ||
+        currentPath.startsWith('/academic-years'),
     },
   ].filter((item) => item.visible);
 
@@ -540,8 +563,8 @@ export function AppMobileNav() {
               key={item.id}
               href={item.href}
               className="mobile-bottom-nav-item"
-              aria-label={item.label}
-              title={item.label}
+              aria-label={item.fullLabel}
+              title={item.fullLabel}
               aria-current={active ? 'page' : undefined}
             >
               {item.icon}
@@ -549,19 +572,6 @@ export function AppMobileNav() {
             </Link>
           );
         })}
-
-        <button
-          type="button"
-          className="mobile-bottom-nav-item mobile-bottom-nav-menu"
-          aria-controls="mobile-nav-popover"
-          aria-expanded={menuOpen}
-          aria-label="Menu"
-          title="Menu"
-          {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
-        >
-          <List size={22} className="icon-teal" aria-hidden="true" />
-          <span className="mobile-bottom-nav-label">Menu</span>
-        </button>
       </nav>
 
       <nav
@@ -650,6 +660,18 @@ export function AppTopbar({
   const { mutate, flushAll } = useAppNavigation();
   const currentUser = props.auth.user;
   const { roleLabel, initials } = useNavModel();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const pop = document.getElementById('mobile-nav-popover');
+    if (!pop) return;
+    const handleToggle = (event: Event) => {
+      const state = (event as Event & { newState?: string }).newState;
+      setMenuOpen(state === 'open');
+    };
+    pop.addEventListener('toggle', handleToggle);
+    return () => pop.removeEventListener('toggle', handleToggle);
+  }, [currentUser]);
 
   if (!currentUser) return null;
 
@@ -664,11 +686,11 @@ export function AppTopbar({
             !isKioskPage && (
               <div className="mobile-brand-trigger">
                 <img
-                  src={brandLogoHorizontal}
+                  src={brandLogoIcon}
                   alt="PresensiQR"
                   className="mobile-brand-logo"
-                  width={900}
-                  height={300}
+                  width={205}
+                  height={205}
                 />
               </div>
             )
@@ -691,6 +713,18 @@ export function AppTopbar({
             </button>
           ) : (
             <>
+              <button
+                type="button"
+                className="btn-icon topbar-menu-trigger"
+                aria-controls="mobile-nav-popover"
+                aria-expanded={menuOpen}
+                aria-label="Menu"
+                title="Menu"
+                {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
+              >
+                <List size={22} className="icon-teal" aria-hidden="true" />
+              </button>
+
               <button
                 type="button"
                 className="account-trigger"

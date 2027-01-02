@@ -67,6 +67,15 @@ const EVENT_LABELS: Record<CalendarEventCategory, string> = {
   kegiatan: 'Kegiatan Pendidikan',
 };
 
+const EVENT_LEGEND_LABELS: Record<CalendarEventCategory, string> = {
+  semester: 'Semester',
+  mpls: 'MPLS',
+  asesmen: 'ASAS',
+  ujian: 'Ujian',
+  rapor: 'Rapor',
+  kegiatan: 'Kegiatan',
+};
+
 function toIsoDate(year: number, month: number, day: number): string {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
@@ -902,34 +911,36 @@ export default function CalendarPage() {
                 </div>
 
                 <div className="calendar-page-legend" aria-label="Keterangan kalender">
-                  <span className="calendar-page-legend-item">
-                    <span className="calendar-page-legend-swatch" data-kind="today" aria-hidden="true" />
-                    Hari ini
-                  </span>
-                  <span className="calendar-page-legend-item">
-                    <span className="calendar-page-legend-swatch" data-kind="national" aria-hidden="true" />
-                    Libur Nasional
-                  </span>
-                  <span className="calendar-page-legend-item">
-                    <span className="calendar-page-legend-swatch" data-kind="school" aria-hidden="true" />
-                    Libur Sekolah
-                  </span>
-                  {EVENT_TONES.map((tone) => (
-                    <span key={tone} className="calendar-page-legend-item">
-                      <span
-                        className="calendar-page-legend-swatch"
-                        data-kind={tone}
-                        aria-hidden="true"
-                      />
-                      {EVENT_LABELS[tone]}
+                  <div className="calendar-page-legend-grid">
+                    <span className="calendar-page-legend-item" title="Hari ini">
+                      <span className="calendar-page-legend-swatch" data-kind="today" aria-hidden="true" />
+                      Hari ini
                     </span>
-                  ))}
-                  <span className="calendar-page-legend-item">
-                    <span className="calendar-page-legend-swatch" data-kind="off" aria-hidden="true" />
-                    Bukan hari operasional
-                  </span>
+                    <span className="calendar-page-legend-item" title="Libur Nasional">
+                      <span className="calendar-page-legend-swatch" data-kind="national" aria-hidden="true" />
+                      Libur Nas.
+                    </span>
+                    <span className="calendar-page-legend-item" title="Libur Sekolah">
+                      <span className="calendar-page-legend-swatch" data-kind="school" aria-hidden="true" />
+                      Libur Sek.
+                    </span>
+                    {EVENT_TONES.map((tone) => (
+                      <span key={tone} className="calendar-page-legend-item" title={EVENT_LABELS[tone]}>
+                        <span
+                          className="calendar-page-legend-swatch"
+                          data-kind={tone}
+                          aria-hidden="true"
+                        />
+                        {EVENT_LEGEND_LABELS[tone]}
+                      </span>
+                    ))}
+                    <span className="calendar-page-legend-item" title="Bukan hari operasional">
+                      <span className="calendar-page-legend-swatch" data-kind="off" aria-hidden="true" />
+                      Libur Rutin
+                    </span>
+                  </div>
                   <span className="calendar-page-legend-source">
-                    Agenda: Kalender Pendidikan SMA TA 2026/2027 (Kemendikdasmen) · Libur nasional: SKB 3 Menteri
+                    Agenda: Kaldik SMA TA 2026/2027 (Kemendikdasmen) · Libur nasional: SKB 3 Menteri
                   </span>
                 </div>
               </>

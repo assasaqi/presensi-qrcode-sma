@@ -69,7 +69,7 @@ export default function GuruCardPage() {
             title="Unduh kartu QR format JPG"
           >
             <DownloadSimple size={16} aria-hidden="true" />
-            <span>Unduh JPG</span>
+            <span>Unduh</span>
           </button>
         </div>
 

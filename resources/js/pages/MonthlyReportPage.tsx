@@ -600,8 +600,8 @@ export default function MonthlyReportPage() {
               </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">No</th>
-                  <th scope="col" className="col-name-wide">Nama</th>
+                  <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                  <th scope="col" className="col-name-wide" style={{ minInlineSize: '10rem' }}>Nama</th>
                   {!isTeacher && <th scope="col">NISN</th>}
                   <th scope="col">{isTeacher ? 'Jabatan' : 'Kelas'}</th>
                   <th scope="col" className="col-num-center">Hadir</th>

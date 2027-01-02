@@ -323,7 +323,7 @@ export function SubjectsPanel({
           <table className="report-table">
             <thead>
               <tr>
-                <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
+                <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
                 <SortableTh
                   label="Mata Pelajaran"
                   className="col-name-wide"
@@ -351,7 +351,7 @@ export function SubjectsPanel({
                   onToggle={() => toggleSubjSort('jjm')}
                 />
                 {canManage && (
-                  <th scope="col" className="no-print" style={{ textAlign: 'right' }}>
+                  <th scope="col" className="col-num-right no-print" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>
                     Aksi
                   </th>
                 )}

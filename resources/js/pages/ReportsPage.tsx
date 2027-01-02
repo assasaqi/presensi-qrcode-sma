@@ -676,17 +676,17 @@ export default function ReportsPage() {
                 </colgroup>
                 <thead>
                   <tr>
-                    <th scope="col">No</th>
-                    <th scope="col" className="col-name-wide">Nama</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '10rem' }}>Nama</th>
                     {!isTeacher && <th scope="col">NISN</th>}
-                    {!isTeacher && <th scope="col" style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>Jenis Kelamin</th>}
+                    {!isTeacher && <th scope="col" className="col-num-center" style={{ whiteSpace: 'nowrap' }}>Jenis Kelamin</th>}
                     <th scope="col">{isTeacher ? 'Jabatan' : 'Kelas'}</th>
                     <th scope="col">Masuk</th>
                     <th scope="col">Pulang</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Keterangan</th>
+                    <th scope="col" style={{ inlineSize: '4.5rem' }}>Status</th>
+                    <th scope="col" style={{ minInlineSize: '8rem' }}>Keterangan</th>
                     {canManageAttendance && (
-                      <th scope="col" className="no-print" style={{ textAlign: 'right' }}>
+                      <th scope="col" className="no-print col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>
                         Aksi
                       </th>
                     )}
@@ -840,10 +840,10 @@ export default function ReportsPage() {
                 <thead>
                   <tr>
                     <th scope="col">Waktu</th>
-                    <th scope="col">Aktor</th>
+                    <th scope="col" style={{ minInlineSize: '9rem' }}>Aktor</th>
                     <th scope="col">Aksi</th>
-                    <th scope="col">Perubahan</th>
-                    <th scope="col">Alasan</th>
+                    <th scope="col" style={{ minInlineSize: '14rem' }}>Perubahan</th>
+                    <th scope="col" style={{ minInlineSize: '9rem' }}>Alasan</th>
                   </tr>
                 </thead>
                 <tbody>

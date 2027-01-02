@@ -478,6 +478,8 @@ export default function TeachingSchedulePage() {
           <button
             type="button"
             className="btn btn-sm"
+            aria-label="Buat Jadwal Otomatis"
+            title="Buat Jadwal Otomatis"
             onClick={() => {
               autoForm.clearErrors();
               autoForm.setData({
@@ -488,12 +490,14 @@ export default function TeachingSchedulePage() {
             }}
           >
             <Sparkle size={16} className="icon-violet" aria-hidden="true" />
-            <span>Buat Otomatis</span>
+            <span>Otomatis</span>
           </button>
           {schedules.length > 0 && (
             <button
               type="button"
               className="btn btn-sm"
+              aria-label="Kosongkan Jadwal"
+              title="Kosongkan Jadwal"
               onClick={() => {
                 clearForm.clearErrors();
                 clearForm.setData({ scope: 'all', kelas: activeClass });
@@ -501,7 +505,7 @@ export default function TeachingSchedulePage() {
               }}
             >
               <Trash size={16} className="icon-red" aria-hidden="true" />
-              <span>Kosongkan Jadwal</span>
+              <span>Kosongkan</span>
             </button>
           )}
           <button type="button" className="btn btn-primary btn-sm" onClick={() => openCreate()} aria-label="Tambah Jadwal" title="Tambah Jadwal">

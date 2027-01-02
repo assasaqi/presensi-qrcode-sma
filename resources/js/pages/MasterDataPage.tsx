@@ -826,14 +826,14 @@ export default function MasterDataPage() {
               <table className="report-table">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" className="col-photo">Foto</th>
-                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '16rem' }}>Nama</th>
-                    <th scope="col" style={{ inlineSize: '8.5rem' }}>NISN</th>
-                    <th scope="col" className="col-num-center" style={{ inlineSize: '8.5rem', whiteSpace: 'nowrap' }}>Jenis Kelamin</th>
-                    <th scope="col" style={{ inlineSize: '6.5rem' }}>Kelas</th>
-                    <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
-                    <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                    <th scope="col" className="col-photo col-num-center" style={{ inlineSize: '3.5rem' }}>Foto</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '10rem' }}>Nama</th>
+                    <th scope="col">NISN</th>
+                    <th scope="col" className="col-num-center" style={{ whiteSpace: 'nowrap' }}>Jenis Kelamin</th>
+                    <th scope="col">Kelas</th>
+                    <th scope="col" style={{ inlineSize: '4.5rem' }}>Status</th>
+                    <th scope="col" className="col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -972,15 +972,15 @@ export default function MasterDataPage() {
               <table className="report-table">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" className="col-photo">Foto</th>
-                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '16rem' }}>Nama</th>
-                    <th scope="col" style={{ inlineSize: '8.5rem' }}>PegID</th>
-                    <th scope="col" style={{ minInlineSize: '9rem' }}>Jabatan</th>
-                    <th scope="col" style={{ minInlineSize: '9.5rem' }}>Tugas Tambahan</th>
-                    <th scope="col" style={{ inlineSize: '8.5rem' }}>Pass</th>
-                    <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
-                    <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                    <th scope="col" className="col-photo col-num-center" style={{ inlineSize: '3.5rem' }}>Foto</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '10rem' }}>Nama</th>
+                    <th scope="col">PegID</th>
+                    <th scope="col" style={{ minInlineSize: '8rem' }}>Jabatan</th>
+                    <th scope="col" style={{ minInlineSize: '8rem' }}>Tugas Tambahan</th>
+                    <th scope="col">Pass</th>
+                    <th scope="col" style={{ inlineSize: '4.5rem' }}>Status</th>
+                    <th scope="col" className="col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1201,12 +1201,12 @@ export default function MasterDataPage() {
               <table className="report-table">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" style={{ inlineSize: '8rem' }}>Kelas</th>
-                    <th scope="col" style={{ inlineSize: '7rem' }}>Tingkat</th>
-                    <th scope="col" style={{ inlineSize: '12rem' }}>Tahun Ajaran</th>
-                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '16rem' }}>Wali Kelas</th>
-                    <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
+                    <th scope="col" className="col-num-center" style={{ inlineSize: '2.75rem' }}>No</th>
+                    <th scope="col">Kelas</th>
+                    <th scope="col">Tingkat</th>
+                    <th scope="col">Tahun Ajaran</th>
+                    <th scope="col" className="col-name-wide" style={{ minInlineSize: '9rem' }}>Wali Kelas</th>
+                    <th scope="col" className="col-num-right" style={{ inlineSize: '4.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1407,7 +1407,7 @@ export default function MasterDataPage() {
                             }
                           >
                             <DownloadSimple size={14} className="icon-teal" aria-hidden="true" />
-                            <span>Unduh JPG</span>
+                            <span>Unduh</span>
                           </button>
                           <button
                             type="button"
